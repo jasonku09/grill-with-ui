@@ -38,6 +38,16 @@ requirements; see [Server commands](README.md#server-commands) for the sandbox's
 guarantees. Before you finish, run `grep -n '://' <session>/visual.html`; the only
 allowed hit is the Mermaid script tag described below.
 
+The file is served with `Content-Security-Policy: sandbox allow-scripts` (an opaque origin,
+no other permissions), so scripts run but these fail:
+
+- Storage: `localStorage`, `sessionStorage`, `indexedDB`, and `document.cookie` throw a
+  `SecurityError` that stops the script. Keep all state in plain JS variables.
+- Forms: a `<form>` submit is blocked and its `submit` event never fires. Use no `<form>`
+  element; handle the button's `click` and the input's Enter `keydown` in JS.
+- Dialogs and windows: `alert`, `confirm`, `prompt`, `window.open`, and `target="_blank"`
+  links do nothing. Draw dialogs and confirmations as in-page elements.
+
 Start the file with an HTML comment: the topic, the questions it reflects (id and one
 phrase each), which regions are assumed, and for a redraw what this version changed.
 
