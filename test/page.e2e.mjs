@@ -769,6 +769,19 @@ try {
   await selectionCase("levels: fallback includes answered levels when ordering open questions", [settled, ...answeredLevel], "q2");
   await selectionCase("old session: unlevelled rounds retain original selection order", [lq("q10", {}), lq("q2", {})], "q10");
 
+  // An option key is agent-written text: staging it must not turn it into markup in the footer.
+  const hostileKey = `<img src=x onerror="window.__keyXss=1">`;
+  s = fixture();
+  s.questions = s.questions.map((q) => q.id === "q3" ? { ...q, options: [{ k: hostileKey, text: "Hostile key" }], rec: { option: hostileKey, why: "Test." } } : q);
+  writeState(s);
+  await page.reload();
+  await page.locator('.item[data-q="q3"]').click();
+  await page.locator(".opt", { hasText: "Hostile key" }).click();
+  await page.waitForTimeout(300);
+  check("footer: a staged option key is shown as text, never parsed as HTML",
+    !(await page.evaluate(() => window.__keyXss)) && await page.locator("#staged-list img").count() === 0
+    && (await page.locator("#staged-list").textContent()).includes(hostileKey));
+
   // The server-gone step above produces ERR_CONNECTION_REFUSED fetch failures by design.
   const real = errors.filter((e) => !e.includes("ERR_CONNECTION_REFUSED"));
   check("no console errors (besides the deliberate server-gone fetches)", real.length === 0, real.join(" | "));
