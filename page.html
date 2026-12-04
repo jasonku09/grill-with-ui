@@ -805,7 +805,7 @@ function renderFooter() {
   const parts = Object.entries(local.staged).map(([id, s]) => {
     const bits = [];
     if (s.reopen) bits.push("reopen"); if (s.defer) bits.push("defer");
-    if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
+    if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + esc(keyLabel(s.answer)) : "→ text");
     if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
     return `${esc(id).toUpperCase()} ${bits.join(" ")}`;
   });
