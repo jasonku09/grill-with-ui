@@ -436,7 +436,8 @@ On a `finish` action, or when the user says finish in the terminal:
    is in flight and inline drawing is selected, draw before step 2 and export it in the same patch. An in-flight
    draw must land first; queue any further reconciliation under those same rules.
 4. Once there is no draw in flight and the exports are complete, stop the persistent
-   Monitor with TaskStop, or stop the server as described in Wait mode.
+   Monitor with TaskStop, or stop the server with
+   `node $SKILL/server.mjs stop --session <session>` as described in Wait mode.
 5. Print one line with the doc path (and the visual's). End.
 
 ## Wait mode (agents without a Monitor tool)
@@ -478,7 +479,9 @@ Keep this loop active in the current agent turn:
 
 The user does not need to type "continue" in the terminal to deliver a browser Send.
 Only stop under the turn-boundary conditions above. On Finish, once the doc and any final
-visual are saved, stop the server using the verified `pid` in `<session>/server.json`.
+visual are saved, stop the server with `node $SKILL/server.mjs stop --session <session>`.
+It signals the pid only after the server confirms it; if it exits 1, report its line rather
+than killing a pid by hand.
 
 ## state.json
 

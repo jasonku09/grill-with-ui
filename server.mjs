@@ -21,6 +21,10 @@
 //                                                   --all also prints the LAN URL when the server exposes one
 //   patch    --session DIR [--file P]               apply a JSON patch (stdin, or the file P) to state.json: merge,
 //                                                   validate, write atomically, print one short summary line
+//   servers  [--finished]                           list the grill servers running for every project under GRILL_HOME
+//                                                   (--finished: only those whose grill is finished)
+//   stop     --session DIR | --all [--finished]     stop a running server after checking its pid is that server;
+//                                                   print one line per server stopped
 //
 // Session and global file inventory: README.md (Files).
 import http from "node:http";
@@ -351,7 +355,8 @@ function cmdServe(o) {
       if (lastGoodState === null) return json(res, 404, { error: "no state" });
       return send(res, 200, lastGoodState, "application/json");
     }
-    if (req.method === "GET" && pathname === "/listener") return json(res, 200, listenerOf(session, selfListening));
+    // pid: lets `stop` confirm that the pid in server.json is this server before it signals it.
+    if (req.method === "GET" && pathname === "/listener") return json(res, 200, { ...listenerOf(session, selfListening), pid: process.pid });
     if (req.method === "GET" && pathname === "/events") return send(res, 200, fs.existsSync(events) ? fs.readFileSync(events) : "", "application/x-ndjson");
     if (req.method === "GET" && pathname === "/visual") {
       const visual = path.join(session, "visual.html"); // written only by the agent; shown by the page in a sandboxed iframe
@@ -432,7 +437,9 @@ async function runningServer(session) {
   try { // the pid may have been reused: trust it only if the server at that url answers for this session
     const probe = new URL(info.url); probe.pathname = "/listener"; // keeps a --host URL's ?t= token
     const r = await fetch(probe, { signal: AbortSignal.timeout(2000) });
-    return r.ok && (await r.json()).session === session ? info : null;
+    if (!r.ok) return null;
+    const listener = await r.json();
+    return listener.session === session ? { ...info, listener } : null;
   } catch { return null; }
 }
 async function serveDetached(session) {
@@ -517,6 +524,73 @@ function cmdUrl(o) {
     setTimeout(tick, 100);
   };
   tick();
+}
+
+// ---- servers / stop ----
+// A detached server runs until something stops it, so a grill left without Finish keeps its
+// process and port. Both commands look at every session under GRILL_HOME that has a server.json
+// and count only a server that runningServer finds answering for that session. server.json stays
+// after the server exits, so its pid may belong to another process by now: `stop` signals it only
+// when the server's own /listener reports that same pid.
+const dirsIn = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
+function serverSessions() {
+  const root = path.join(HOME, "sessions");
+  return dirsIn(root).flatMap((key) => dirsIn(path.join(root, key)).map((id) => path.join(root, key, id)))
+    .filter((session) => fs.existsSync(path.join(session, "server.json")));
+}
+async function cmdServers(o) {
+  const rows = [];
+  for (const session of serverSessions()) {
+    const running = await runningServer(session);
+    if (!running) continue;
+    const st = readState(session) || {};
+    if (o.finished && !st.finished) continue;
+    rows.push({
+      session, topic: st.topic || "", url: running.url, port: running.port, pid: running.pid, started: running.started || "",
+      finished: st.finished || null, listening: running.listener.listening === true,
+    });
+  }
+  rows.sort((a, b) => (b.started < a.started ? -1 : b.started > a.started ? 1 : 0));
+  for (const r of rows) print(r);
+}
+// Returns { stopped } or { error }; idle marks "no server is running here", which --all skips.
+async function stopServer(session) {
+  const running = await runningServer(session);
+  if (!running) {
+    let pid = null;
+    try { pid = JSON.parse(fs.readFileSync(path.join(session, "server.json"), "utf8")).pid; } catch { /* no server.json */ }
+    return pid && alive(pid)
+      ? { idle: true, error: `pid ${pid} in server.json does not answer as the server for ${session}; not stopping it` }
+      : { idle: true, error: `no running server for ${session}` };
+  }
+  const { pid } = running;
+  if (running.listener.pid !== pid) {
+    return { error: `the server for ${session} reports pid ${running.listener.pid ?? "(none)"}, not pid ${pid} from server.json; not stopping it` };
+  }
+  try { process.kill(pid); } catch (e) { return { error: `could not stop pid ${pid}: ${e.code || oneLine(e.message)}` }; }
+  const deadline = Date.now() + 5000;
+  while (alive(pid)) {
+    if (Date.now() > deadline) return { error: `pid ${pid} did not exit within 5s` };
+    await sleep(50);
+  }
+  return { stopped: { type: "stopped", session, pid, url: running.url } };
+}
+async function cmdStop(o) {
+  if (!o.session === !o.all) die("stop needs --session <dir> or --all");
+  if (o.finished && !o.all) die("--finished goes with --all");
+  if (o.session) {
+    const r = await stopServer(mustSession(o));
+    if (r.error) die(r.error, 1);
+    return print(r.stopped);
+  }
+  let failed = false;
+  for (const session of serverSessions()) {
+    if (o.finished && !(readState(session) || {}).finished) continue;
+    const r = await stopServer(session);
+    if (r.stopped) print(r.stopped);
+    else if (!r.idle) { process.stderr.write(`grill: ${r.error}\n`); failed = true; }
+  }
+  if (failed) process.exit(1);
 }
 
 // ---- patch (the agent's only way to write state.json) ----
@@ -800,9 +874,9 @@ function cmdPatch(o) {
 }
 
 const o = parseArgs(process.argv.slice(2));
-const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, patch: cmdPatch };
+const cmds = { new: cmdNew, serve: cmdServe, sessions: cmdSessions, pending: cmdPending, wait: cmdWait, url: cmdUrl, patch: cmdPatch, servers: cmdServers, stop: cmdStop };
 // own keys only: `toString` and friends are inherited, not subcommands
 // serve --detach is async; an unexpected failure still owes the caller one line, not a stack trace.
 Promise.resolve((Object.hasOwn(cmds, o._[0] ?? "") ? cmds[o._[0]]
-  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|patch [--session DIR] ..."))(o))
+  : () => die("usage: server.mjs new|serve|sessions|pending|wait|url|patch|servers|stop [--session DIR] ..."))(o))
   .catch((e) => die(oneLine(e && e.message ? e.message : e), 1));
