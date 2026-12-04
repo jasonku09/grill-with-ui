@@ -1,4 +1,4 @@
-// Tests for server.mjs: session creation, serve (page/state/send), wait, url, sessions, pending, patch.
+// Tests for server.mjs: session creation, serve (page/state/send), wait, url, sessions, pending, patch, servers, stop.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
@@ -458,6 +458,129 @@ test("listener: a serve whose output is piped to a reader (a Monitor) is itself 
   const l = await listener(s.ready.url);
   assert.equal(l.listening, true);
   assert.equal(l.via, "serve");
+});
+
+// ---- servers / stop: find the running servers under GRILL_HOME and stop them safely ----
+// Each test gets its own GRILL_HOME, so `servers` and `stop --all` see only the servers it starts.
+// Every grill is made from its own temp folder, so each one is a different project.
+function ownHome(t) {
+  const homeEnv = { ...process.env, GRILL_HOME: tmp("grill-home-st-") };
+  const cli = (args, opts = {}) => spawnSync(process.execPath, [SERVER, ...args], { env: homeEnv, encoding: "utf8", timeout: 15000, ...opts });
+  const grill = (topic) => {
+    const { session } = JSON.parse(cli(["new", "--topic", topic], { cwd: tmp("grill-st-") }).stdout);
+    const r = cli(["serve", "--session", session, "--detach"]);
+    assert.equal(r.status, 0, r.stderr);
+    const ready = JSON.parse(r.stdout.trim());
+    t.after(() => killPid(ready.pid));
+    return { session, url: ready.url, pid: ready.pid };
+  };
+  const finish = (session) => cli(["patch", "--session", session], { input: JSON.stringify({ finished: { doc: "docs/x.md" } }) });
+  return { cli, grill, finish };
+}
+const jsonLines = (r) => r.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const serverJson = (session) => JSON.parse(readFileSync(join(session, "server.json"), "utf8"));
+
+test("servers: lists the running servers of every project under GRILL_HOME; a stale server.json is left out; --finished filters", async (t) => {
+  const { cli, grill, finish } = ownHome(t);
+  const a = grill("Alpha");
+  const b = grill("Beta");
+  const { session: gone } = JSON.parse(cli(["new", "--topic", "Gone"], { cwd: tmp("grill-st-") }).stdout);
+  const exited = spawnSync(process.execPath, ["-e", ""]).pid;
+  writeFileSync(join(gone, "server.json"), JSON.stringify({ url: "http://127.0.0.1:1/", port: 1, pid: exited, started: new Date().toISOString(), host: "127.0.0.1" }));
+  quiet(a.session); // `new` just wrote state.json, which would count as a listener
+
+  const rows = jsonLines(cli(["servers"]));
+  assert.deepEqual(rows.map((r) => r.session).sort(), [a.session, b.session].sort(), "only the two live servers");
+  const ra = rows.find((r) => r.session === a.session);
+  assert.deepEqual(ra, {
+    session: a.session, topic: "Alpha", url: a.url, port: Number(new URL(a.url).port), pid: a.pid,
+    started: serverJson(a.session).started, finished: null, listening: false,
+  });
+
+  assert.equal(finish(b.session).status, 0);
+  const done = jsonLines(cli(["servers", "--finished"]));
+  assert.deepEqual(done.map((r) => r.session), [b.session]);
+  assert.equal(done[0].finished.doc, "docs/x.md");
+  assert.equal(done[0].listening, true, "a patch just now counts as a listener");
+});
+
+test("stop --session: stops that session's server and no other; with nothing running it exits 1 with one line", async (t) => {
+  const { cli, grill } = ownHome(t);
+  const a = grill("Alpha");
+  const b = grill("Beta");
+  const r = cli(["stop", "--session", a.session]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(jsonLines(r), [{ type: "stopped", session: a.session, pid: a.pid, url: a.url }]);
+  assert.equal(pidAlive(a.pid), false, "the server is gone when stop returns");
+  assert.equal(pidAlive(b.pid), true, "the other grill keeps running");
+  assert.deepEqual(jsonLines(cli(["servers"])).map((l) => l.session), [b.session]);
+
+  const again = cli(["stop", "--session", a.session]);
+  assert.equal(again.status, 1);
+  assert.equal(again.stdout, "");
+  assert.match(again.stderr, /^grill: no running server for [^\n]+\n$/);
+
+  for (const args of [["stop"], ["stop", "--session", b.session, "--all"], ["stop", "--session", b.session, "--finished"]]) {
+    const bad = cli(args);
+    assert.equal(bad.status, 2, args.join(" "));
+    assert.match(bad.stderr, /^grill: [^\n]+\n$/);
+  }
+  assert.equal(pidAlive(b.pid), true);
+});
+
+test("stop --all: stops every running server; --finished stops only those whose grill is finished", async (t) => {
+  const { cli, grill, finish } = ownHome(t);
+  const a = grill("Alpha");
+  const b = grill("Beta");
+  const c = grill("Gamma");
+  assert.equal(finish(b.session).status, 0);
+
+  const f = cli(["stop", "--all", "--finished"]);
+  assert.equal(f.status, 0, f.stderr);
+  assert.deepEqual(jsonLines(f), [{ type: "stopped", session: b.session, pid: b.pid, url: b.url }]);
+  assert.equal(pidAlive(b.pid), false);
+  assert.ok(pidAlive(a.pid) && pidAlive(c.pid), "unfinished grills keep running");
+
+  const all = cli(["stop", "--all"]);
+  assert.equal(all.status, 0, all.stderr);
+  const stopped = jsonLines(all);
+  assert.deepEqual(stopped.map((l) => l.session).sort(), [a.session, c.session].sort());
+  assert.ok(stopped.every((l) => l.type === "stopped"));
+  assert.ok(!pidAlive(a.pid) && !pidAlive(c.pid));
+  assert.equal(cli(["servers"]).stdout, "");
+  const none = cli(["stop", "--all"]);
+  assert.equal(none.status, 0, "nothing left to stop is not an error");
+  assert.equal(none.stdout, "");
+});
+
+test("stop: never signals a pid that is not the session's server (pid reuse); one stderr line, exit 1", async (t) => {
+  const { cli, grill } = ownHome(t);
+  const a = grill("Alpha");
+  // Another live process now holds the pid that server.json names.
+  const decoy = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  t.after(() => killPid(decoy.pid));
+  const info = serverJson(a.session);
+
+  // The server still answers for the session, but with its own pid: server.json is wrong.
+  writeFileSync(join(a.session, "server.json"), JSON.stringify({ ...info, pid: decoy.pid }));
+  for (const args of [["stop", "--session", a.session], ["stop", "--all"]]) {
+    const r = cli(args);
+    assert.equal(r.status, 1, args.join(" "));
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, new RegExp(`^grill: [^\\n]*reports pid ${a.pid}, not pid ${decoy.pid}[^\\n]*not stopping it\\n$`));
+  }
+
+  // Nothing answers at the url any more: the pid alone is never enough.
+  writeFileSync(join(a.session, "server.json"), JSON.stringify({ ...info, url: "http://127.0.0.1:1/", pid: decoy.pid }));
+  const one = cli(["stop", "--session", a.session]);
+  assert.equal(one.status, 1);
+  assert.match(one.stderr, new RegExp(`^grill: pid ${decoy.pid} in server\\.json does not answer as the server for [^\\n]+; not stopping it\\n$`));
+  const all = cli(["stop", "--all"]);
+  assert.equal(all.status, 0, "--all skips what is not a running grill server, as servers does");
+  assert.equal(all.stdout, "");
+
+  assert.equal(pidAlive(decoy.pid), true, "the other process was never signalled");
+  assert.equal(pidAlive(a.pid), true, "nor was the server");
 });
 
 test("serve: reuses the last port from server.json, falls back to ephemeral when it is taken; --port wins", async (t) => {

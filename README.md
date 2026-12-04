@@ -181,6 +181,8 @@ node server.mjs pending  --session DIR                         print sends past 
 node server.mjs wait     --session DIR [--after N] [--timeout S]  block until the next send (exit 3 on timeout)
 node server.mjs url      --session DIR [--timeout S] [--all]   print the running server's url (--all adds the LAN URL)
 node server.mjs patch    --session DIR [--file P]              apply a JSON patch (stdin or P) to state.json
+node server.mjs servers  [--finished]                          list running servers in every project (--finished: finished grills only)
+node server.mjs stop     --session DIR | --all [--finished]    stop a running server, or all of them
 ```
 
 Loopback is the default. Pass `--lan` when you answer from a second machine on the
@@ -205,6 +207,15 @@ its ready line (with `lanUrl` under `--lan`) once it listens, and exits. Every o
 goes to the background server, so `--open` opens the page once, from it. A server already
 running for the session is reported with `"already": true` instead of doubled, and opens
 nothing.
+
+A detached server runs until it is stopped, so a grill left without Finish keeps its process
+and port. `servers` prints one line per server running under `GRILL_HOME`, across projects:
+session, topic, url, port, pid, started, `finished` and whether an agent is `listening`.
+`stop --session DIR` stops one; `stop --all` stops every one, and `--finished` limits it to
+finished grills. Each stopped server prints one line. Because `server.json` outlives its
+server and its pid can be reused, `stop` signals a pid only when the server at the recorded
+url answers `/listener` for that session with that same pid; otherwise it prints one
+`grill:` line on stderr and exits 1, and signals nothing.
 
 `patch` merges by the rules in `SKILL.md` ("Patching state.json"). A bad patch exits
 non-zero and leaves the file untouched; a good one prints one short summary line, never the
