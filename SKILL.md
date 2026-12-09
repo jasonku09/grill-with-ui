@@ -437,7 +437,12 @@ On a `finish` action, or when the user says finish in the terminal:
    draw must land first; queue any further reconciliation under those same rules.
 4. Once there is no draw in flight and the exports are complete, stop the persistent
    Monitor with TaskStop, or stop the server as described in Wait mode.
-5. Print one line with the doc path (and the visual's). End.
+5. For ordinary Finish, print the doc path (and the visual's) and end. When the finish
+   action carries `"implement": true`, the user has chosen **Finish Grill and Implement the
+   Plan**. Once steps 1–4 are complete, continue in the same agent session: implement the
+   agreed plan in the project, verify it, and report the changes and results with the doc
+   path. If a draw delayed export, recover this choice from the finish event in
+   `events.jsonl`. An omitted or false flag means save the plan only.
 
 ## Wait mode (agents without a Monitor tool)
 
@@ -534,5 +539,5 @@ Send lines (`events.jsonl`, also printed by `serve`):
   { "q": "q8",  "type": "thread", "text": "…" },
   { "q": "q17", "type": "defer" }, { "q": "q3", "type": "reopen" }, { "q": "q9", "type": "explore" },
   { "type": "visualize", "subagent": true }, { "type": "visual-feedback", "text": "…", "subagent": true },
-  { "type": "finish", "subagent": true } ] }   // subagent: the page's Use subagent checkbox; absent means true
+  { "type": "finish", "subagent": true, "implement": true } ] }   // subagent: the page's Use subagent checkbox; absent means true
 ```

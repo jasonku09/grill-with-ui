@@ -76,7 +76,8 @@ In any project:
 The agent opens the page in your browser and prints its URL too, in case no browser
 could be opened (a headless or remote machine). Answer by clicking an option (the recommended one is
 outlined) or writing free text. A card marked "Pick one or more" takes any number of
-options, and each click toggles one. Start a discussion in the right-hand panel; use **Defer** and **Reopen** on a card when
+options, and each click toggles one. In the discussion panel, **Send message now** sends just that question’s message immediately.
+**Stage message** saves it for the next batch. Use **Defer** and **Reopen** on a card when
 you want to. Staged actions and typed drafts survive a reload. **Send N to Agent** (⌘↩)
 ships staged actions together with text left in any question's discussion or the visual
 feedback box, including questions you navigated away from. These notes count toward the
@@ -125,9 +126,11 @@ The checkbox hides when the grill is finished. Finish reconciles and copies the 
 visual next to the design doc as
 `docs/<topic>-visual.html`.
 
-**Finish grill** sends at once (after an inline confirm), including the same pending items
-as Send; the agent writes the design doc to the path shown in the header (default
-`docs/<topic>-design.md` in your project) and stops.
+Choose **Finish grill**, then **Save plan only** or **Finish Grill and Implement the Plan**.
+Once the server accepts the implementation request, the grill is finished and you can close the tab.
+The implementation option asks the agent to build and verify the agreed plan after saving the
+design doc and any final visual. Both choices include the same pending items as Send and write the design doc to the
+path shown in the header (default `docs/<topic>-design.md` in your project).
 
 To pick up an unfinished grill, in the same project:
 

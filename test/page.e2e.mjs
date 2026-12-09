@@ -345,11 +345,9 @@ try {
   writeState(s);
   await page.waitForFunction(() => !document.getElementById("staged-list").textContent.includes("Sent #3"), null, { timeout: 5000 });
   check("first draw in the background: questions view stays, header keeps Visualizing…, no iframe request for v0", await page.locator("body.visualize").count() === 0 && await page.locator("#visualize").isDisabled() && (await page.locator("#visualize").textContent()).includes("Visualizing…") && !((await page.locator("#visual-frame").getAttribute("src")) || "").includes("v=0"));
-  await page.locator(".item", { hasText: "Q3" }).click(); await page.locator("#clear-staged").click(); // drop the option staged on q3 while send #2 was pending
   await page.locator(".item", { hasText: "Q4" }).click();
-  await page.locator("#thread-in").fill("Meanwhile, a question"); await page.locator("#stage-thread").click();
-  check("send is enabled while the draw runs", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send 1 to Agent");
-  await page.locator("#send").click();
+  await page.locator("#thread-in").fill("Meanwhile, a question");
+  await page.getByRole("button", { name: "Send message now" }).click();
   const midEv = JSON.parse(await srv.nth(5));
   check("a send goes out during the draw", midEv.seq === 4 && midEv.actions.length === 1 && midEv.actions[0].type === "thread" && midEv.actions[0].text === "Meanwhile, a question", JSON.stringify(midEv.actions));
   await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("Sent #4"));
@@ -360,6 +358,8 @@ try {
   writeState(s);
   await page.waitForFunction(() => !document.getElementById("staged-list").textContent.includes("Sent #4"), null, { timeout: 5000 });
   check("mid-draw send handled: reply shown, still drawing, still on the questions", (await page.locator("aside").textContent()).includes("Answered while drawing.") && await page.locator("aside .msg.pending").count() === 0 && await page.locator("body.visualize").count() === 0 && await page.locator("#visualize").isDisabled());
+  check("immediate discussion leaves the answer staged and clears the sent draft", (await page.locator("#staged-list").textContent()).includes("Q3 answer") && await page.locator("#thread-in").inputValue() === "");
+  await page.locator(".item", { hasText: "Q3" }).click(); await page.locator("#clear-staged").click(); // drop the option staged on q3 while send #2 was pending
   // a first draw that runs over ten minutes releases the header button so the user can try again
   s.visual.drawing = { since: new Date(Date.now() - 11 * 60 * 1000).toISOString(), seq: 3 }; writeState(s);
   await page.waitForFunction(() => !document.getElementById("visualize").disabled, null, { timeout: 5000 });
@@ -424,14 +424,27 @@ try {
     && (await page.locator("#finish-yes").evaluate((el) => getComputedStyle(el).animationName)) === "none");
   cr = await readable(["#finish-yes", "color"], ["#finish-yes", "backgroundColor"], 4.5);
   check("theme: the green confirm is readable in both themes", cr.ok, cr.extra);
+  // Rotate with Finish open, then switch views with the same confirmation still open.
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    for (const pane of ["main", "#visual-frame"]) {
+      if (pane === "#visual-frame") await page.locator("#visualize").click();
+      const fits = await page.evaluate((pane) => {
+        const withinWidth = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return box.width > 0 && box.left >= 0 && box.right <= innerWidth + 1;
+        };
+        return document.documentElement.scrollWidth <= innerWidth + 1
+          && [pane, "#finish-yes", "#finish-implement", "#finish-no", "#send"].every(withinWidth)
+          && document.querySelector(pane).getBoundingClientRect().width >= innerWidth * 0.95;
+      }, pane);
+      check(`responsive: ${pane} and finish actions fit at ${width}x${height}`, fits);
+    }
+    await page.locator("#visualize").click();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("#finish-no").click();
   check("cancel keeps the finish button", await page.locator("#finish").count() === 1 && await page.locator("#finish-yes").count() === 0);
-  await page.locator("#finish").click(); await page.locator("#finish-yes").click();
-  const finEv = JSON.parse(await srv.nth(7));
-  check("finish fires immediately, staged actions first, finish last", finEv.seq === 6 && finEv.actions.length === 2 && finEv.actions[0].type === "thread" && finEv.actions[0].text === "final note" && finEv.actions[1].type === "finish" && finEv.actions[1].subagent === false, JSON.stringify(finEv.actions));
-  await page.waitForFunction(() => { const f = document.getElementById("finish"); return !!f && f.textContent.includes("Finishing…"); });
-  check("finish button shows finishing; staging cleared", await page.locator("#finish").isDisabled() && await page.locator("#finish .spin").count() === 1 && (await page.locator("#send").textContent()) === "Send to Agent");
-
   // server gone → banner; restart on the same port → banner clears
   await srv.stop();
   await page.waitForFunction(() => document.getElementById("banner").classList.contains("show"), null, { timeout: 8000 });
@@ -443,11 +456,20 @@ try {
   await page.waitForFunction(() => !document.getElementById("banner").classList.contains("show"), null, { timeout: 5000 });
   check("banner clears when the server is back", true);
 
+  await page.locator("#finish").click(); await page.getByRole("button", { name: "Finish Grill and Implement the Plan" }).click();
+  const finEv = JSON.parse(await srv.nth(2));
+  check("finish fires immediately, staged actions first, finish last", finEv.seq === 6 && finEv.actions.length === 2 && finEv.actions[0].type === "thread" && finEv.actions[0].text === "final note" && finEv.actions[1].type === "finish" && finEv.actions[1].subagent === false && finEv.actions[1].implement === true, JSON.stringify(finEv.actions));
+  await page.waitForFunction(() => document.getElementById("banner").textContent.includes("Implementation requested"));
+  check("implementation receipt closes staging before the agent responds", await page.locator("#thread-in, #finish, footer .spin").count() === 0 && await page.locator("#send").isHidden());
+  await page.reload();
+  await page.locator("#banner.done").waitFor();
+  check("implementation handoff survives reload", (await page.locator("#staged-list").textContent()).includes("You can close this tab"));
+
   // finished state
   s = fixture(); s.agent = { status: "waiting", since: new Date().toISOString(), handled: 6 };
   s.visual = { kind: "prototype", version: 2, at: new Date().toISOString(), note: "v2: narrower list", thread: [] };
   s.finished = { doc: "docs/e2e-design.md", visual: "docs/e2e-visual.html", at: new Date().toISOString() }; writeState(s);
-  await page.waitForFunction(() => document.getElementById("banner").classList.contains("done"));
+  await page.waitForFunction(() => document.getElementById("banner").textContent.includes("docs/e2e-design.md"));
   check("finished banner names the doc and the visual", (await page.locator("#banner").textContent()).includes("docs/e2e-design.md") && (await page.locator("#banner").textContent()).includes("docs/e2e-visual.html"));
   await page.locator("#visualize").click();
   check("finished: visual still viewable, composer and regenerate gone", await page.locator("body.visualize").count() === 1 && await page.locator("#feedback-in").count() === 0 && await page.locator("#regen").count() === 0);
@@ -471,7 +493,7 @@ try {
   check("multi: hint shown, both recommended options marked, why names the set", await page.locator(".multi-hint").count() === 1 && await page.locator(".opt.rec").count() === 2 && (await page.locator(".why b").textContent()) === "Why A + C.");
   await page.locator('.opt[data-opt="A"]').click();
   await page.locator('.opt[data-opt="B"]').click();
-  check("multi: two clicks stage two options", await page.locator(".opt.staged").count() === 2 && (await page.locator(".staged-line").textContent()).includes("Staged: options A + B") && (await page.locator("#staged-list").textContent()).includes("Q5 → A + B"));
+  check("multi: two clicks stage two options", await page.locator(".opt.staged").count() === 2 && (await page.locator(".staged-line").textContent()).includes("Staged: options A + B") && (await page.locator("#staged-list").textContent()).includes("Q5 answer A + B"));
   await page.locator('.opt[data-opt="B"]').click();
   await page.locator('.opt[data-opt="C"]').click();
   check("multi: toggling to the recommended set stages an accept", (await page.locator(".staged-line").textContent()).includes("Staged: accept A + C"));
@@ -484,7 +506,7 @@ try {
   await page.locator('.opt[data-opt="C"]').click();
   check("multi: changing an answer starts from the recorded set", await page.locator(".opt.staged").count() === 3 && await page.locator(".opt.chosen").count() === 0);
   await page.locator("#send").click();
-  multiEv = JSON.parse(await srv.nth(2));
+  multiEv = JSON.parse(await srv.nth(3));
   const a5 = multiEv.actions.find((a) => a.q === "q5"), a6 = multiEv.actions.find((a) => a.q === "q6");
   check("multi: send carries the option sets", a5 && a5.kind === "accept" && JSON.stringify(a5.options) === '["A","C"]' && a6 && a6.kind === "option" && JSON.stringify(a6.options) === '["A","B","C"]', JSON.stringify(multiEv.actions));
   // The server logs the event before the browser processes the response and saves
@@ -505,10 +527,11 @@ try {
   await capture("typed-free-answer-only.png");
   await page.locator(".item", { hasText: "Q3" }).click();
   await page.locator("#thread-in").fill("Typed on Q3, never added");
-  check("typed: discussion text alone enables Send and is counted", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send 1 to Agent", await page.locator("#send").textContent());
+  check("typed: discussion text alone enables Send and is counted", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send message only", await page.locator("#send").textContent());
   check("typed: footer names the typed message", /Q3[^·]*typed/.test(await page.locator("#staged-list").textContent()), await page.locator("#staged-list").textContent());
   await page.locator(".item", { hasText: "Q5" }).click();
   await page.locator("#thread-in").fill("Typed on Q5, also not added");
+  check("discussion-only label counts messages across questions", (await page.locator("#send").textContent()) === "Send 2 messages only");
   await page.locator("#visualize").click();
   await page.locator("#feedback-in").fill("Typed visual note, not added");
   await page.locator("#visualize").click();
@@ -541,7 +564,7 @@ try {
   await page.locator(".item", { hasText: "Q4" }).click();
   await page.unroute("**/send", rejectSend);
   await page.locator("#send").click();
-  const typedEv = JSON.parse(await srv.nth(3));
+  const typedEv = JSON.parse(await srv.nth(4));
   const typedShape = typedEv.actions.map((a) => `${a.q || "visual"}:${a.type}:${a.text || ""}`).sort();
   check("typed: the send carries discussion text from the current and navigated-away questions and the visual note, and no free-text answer",
     JSON.stringify(typedShape) === JSON.stringify(["q3:thread:Typed on Q3, never added", "q5:thread:Typed on Q5, also not added", "visual:visual-feedback:Typed visual note, not added"]), JSON.stringify(typedEv.actions));
@@ -576,8 +599,8 @@ try {
   check("typed: failed Finish persists its staged note", (await page.locator("#thread-in").inputValue()) === "" && (await page.locator("aside .msg.staged").textContent()).includes("Typed before finishing"));
   await page.unroute("**/send", rejectSend);
   await page.locator("#finish").click(); await page.locator("#finish-yes").click();
-  typedFin = JSON.parse(await srv.nth(4));
-  check("typed: finish carries typed discussion text before the finish action", typedFin.actions.length === 2 && typedFin.actions[0].q === "q3" && typedFin.actions[0].type === "thread" && typedFin.actions[0].text === "Typed before finishing" && typedFin.actions[1].type === "finish", JSON.stringify(typedFin.actions));
+  typedFin = JSON.parse(await srv.nth(5));
+  check("typed: finish carries typed discussion text before the finish action", typedFin.actions.length === 2 && typedFin.actions[0].q === "q3" && typedFin.actions[0].type === "thread" && typedFin.actions[0].text === "Typed before finishing" && typedFin.actions[1].type === "finish" && !("implement" in typedFin.actions[1]), JSON.stringify(typedFin.actions));
   if (evidence) writeFileSync(join(evidence, "typed-note-events.json"), JSON.stringify({ send: typedEv, finish: typedFin }, null, 2));
   // The server logs the finish before the browser saves its cleared staging; wait for that
   // commit so the importance fixture below starts with nothing staged.

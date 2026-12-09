@@ -199,6 +199,8 @@
   .procon .pro li::marker { color: var(--ok); } .procon .con li::marker { color: var(--accent); }
   aside .compose { padding: 12px 22px 18px; border-top: 1px solid var(--rule); display: grid; gap: 8px; } aside .compose button { justify-self: end; }
 
+  .thread-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+
   footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 12px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
   footer .staged-list { font-size: 13px; color: var(--ink-2); flex: 1; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; }
   #finish.ready { background: var(--ok); border-color: var(--ok); color: var(--on-fill); font-weight: 600; animation: ready 1.2s ease-in-out infinite; }
@@ -210,16 +212,12 @@
   @keyframes ready { 0%, 100% { background-color: var(--ok); border-color: var(--ok); } 50% { background-color: var(--ok-pulse); border-color: var(--ok-pulse); } }
   footer .hint { font-size: 12px; color: var(--ink-3); } footer .warn { font-size: 12px; color: var(--accent); }
   footer .confirm { font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+  #finish-implement { white-space: normal; }
   #finish:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); animation: none; } #finish .spin { margin-right: 4px; }
 
-  /* Narrow screens. The desktop layout is three fixed columns (260px / flexible
-     / 33vw) in a 100vh grid. At 390px the middle column is crushed and the option
-     cards fall off the right edge. Below 760px the three panes stack into one
-     scrolling page and the action bar sticks to the bottom, so there is no need to
-     switch the browser into desktop mode. Tablets (768px) keep the three columns:
-     that width already fits. */
-  @media (max-width: 760px) {
-    body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 100vh; }
+  /* Stack before the navigation and discussion columns squeeze the question. */
+  @media (max-width: 1100px) {
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; min-height: 100vh; overflow-wrap: anywhere; }
     #banner, header, nav, main, #visual, aside, footer { grid-column: 1 / -1; grid-row: auto; }
 
     /* buttons carry white-space:nowrap; without wrapping they shove the
@@ -233,7 +231,10 @@
 
     /* panes join the page scroll instead of each scrolling on its own */
     main { overflow-y: visible; padding: 20px 16px 28px; }
+    .card { margin-inline: auto; }
+    .title-row { flex-wrap: wrap; gap: 8px; }
     .card h2 { font-size: 22px; }
+    textarea { font-size: 16px; }
     .opts { margin-top: 16px; }
     .opt { padding: 12px; gap: 10px; }
 
@@ -243,11 +244,24 @@
     /* "Send to Agent" must always be reachable */
     footer { position: sticky; bottom: 0; z-index: 4; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
 
+    footer .staged-list { flex-basis: 100%; }
+    footer .hint, footer .warn:empty { display: none; }
+    footer .confirm { flex-wrap: wrap; }
+    #finish-area { max-width: 100%; }
+    #levels { overflow-y: auto; }
+
     /* the fixed 420px width overflows a 390px screen */
     #terms, #levels { left: 12px; right: 12px; width: auto; max-height: 50vh; }
 
-    /* #visual-frame is height:100%, so the pane needs a resolved height */
-    #visual { height: 78vh; }
+    /* Long version notes can grow without taking space from the preview. */
+    #visual { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(12rem, 1fr); height: auto; min-height: 78vh; }
+    #visual-strip { flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; }
+    #visual-frame { min-height: 60vh; }
+  }
+
+  /* Leave the reading area free when browser chrome or rotation limits height. */
+  @media (max-width: 1100px) and (max-height: 540px) {
+    footer { position: static; }
   }
 
   /* Five looping animations had no escape hatch. The blanket reset below stops
@@ -390,7 +404,7 @@ function chipRow(o) {
     .map((a) => `<span class="chip ${RATING_CLASS[r[a.key]]}" title="${esc(a.name)}: ${esc(r[a.key])}">${esc(a.name)}</span>`).join("");
   return chips ? `<div class="chips">${chips}</div>` : "";
 }
-const locked = () => !!(S && S.finished);
+const locked = () => !!(local.implementationRequested || S?.finished);
 const visual = () => (S && S.visual && typeof S.visual === "object" ? S.visual : null);
 const hasVisual = () => { const v = visual(); return !!v && (Number(v.version) || 0) >= 1; }; // version 0 = first draw still running, nothing to show
 const drawing = () => { const v = visual(); return v && v.drawing && typeof v.drawing === "object" ? v.drawing : null; };
@@ -426,7 +440,11 @@ function onState() {
   const key = "grill:" + (S.project || "") + ":" + (S.created || "");
   if (key !== storeKey) { storeKey = key; load(); }
   const handled = Number((S.agent || {}).handled) || 0;
-  const still = local.pending.filter((p) => p.seq > handled);
+  // Older pages kept accepted implementation requests in the pending queue.
+  const implementation = local.pending.find(p => p.actions.some(a => a.type === "finish" && a.implement === true));
+  if (implementation) local.implementationRequested = true;
+  if (S.finished && local.implementationRequested) { delete local.implementationRequested; save(); }
+  const still = local.pending.filter((p) => p !== implementation && p.seq > handled);
   if (still.length !== local.pending.length) {
     local.pending = still; save();
     if (!still.length) { const cur = byId(selected); if (!cur || !isOpen(cur)) selected = (firstOpen() || {}).id || selected; }
@@ -508,7 +526,9 @@ function buildActions() {
   for (const t of local.vfeedback) out.push({ type: "visual-feedback", text: t, subagent: useSubagent() });
   return out;
 }
+let posting = false;
 function sendState(needStaged = true) {
+  if (posting) return { disabled: true, why: "" };
   const a = (S && S.agent) || {};
   if (locked()) return { disabled: true, why: "" };
   if (gone) return { disabled: true, why: "server gone" };
@@ -527,10 +547,25 @@ function sendState(needStaged = true) {
   return { disabled: false, why: "" };
 }
 async function post(actions) {
+  if (posting) return null;
+  posting = true;
+  renderSend();
   let r, j = {};
   try { r = await fetch(withToken("/send"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actions }) }); j = await r.json().catch(() => ({})); } catch { r = null; }
+  posting = false;
+  renderSend();
   if (!j.ok) $("send-why").textContent = "Send failed: " + (j.error || (r && r.status) || "no server");
   return j.ok ? j : null;
+}
+async function sendDiscussion(id) {
+  const text = typed(local.drafts[id], "thread");
+  if (!text || sendState(false).disabled) return;
+  const actions = [{ q: id, type: "thread", text }];
+  const receipt = await post(actions);
+  if (!receipt) return;
+  if (typed(local.drafts[id], "thread") === text) delete local.drafts[id].thread;
+  local.pending.push({ seq: receipt.seq, at: new Date().toISOString(), actions });
+  commit();
 }
 async function send() {
   const { disabled } = sendState(); if (disabled) return;
@@ -540,12 +575,18 @@ async function send() {
   if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
 // Finish is not staged: confirming ships everything staged plus the finish action in one event, right away.
-async function finishNow() {
+async function finishNow(implement) {
   if (sendState(false).disabled || isFinishing()) return;
   carryTyped();
-  const actions = buildActions().concat([visual() ? { type: "finish", subagent: useSubagent() } : { type: "finish" }]);
+  const finish = { type: "finish" };
+  if (visual()) finish.subagent = useSubagent();
+  if (implement) finish.implement = true;
+  const actions = buildActions().concat(finish);
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
+  if (!j) return;
+  if (implement) local.implementationRequested = true;
+  else local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions });
+  local.staged = {}; local.vfeedback = []; confirmFinish = false; commit();
 }
 // Visualize is not staged either: the first click (and Regenerate) is a generate request, like Explore deeper.
 async function visualize() {
@@ -594,6 +635,7 @@ function withThreadScroll(fn) {
 function renderBanner() {
   const b = $("banner");
   if (S && S.finished) { b.className = "show done"; b.textContent = `Finished · the design doc was written to ${S.finished.doc || S.doc || "the doc path"}${S.finished.visual ? ", the visual to " + S.finished.visual : ""}${S.finished.at ? " at " + timeOf(S.finished.at) : ""}.`; }
+  else if (local.implementationRequested) { b.className = "show done"; b.textContent = "Grill finished. Implementation requested. You can close this tab."; }
   else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the grill from the terminal; this tab reconnects by itself."; }
   else { b.className = ""; b.textContent = ""; }
 }
@@ -654,10 +696,10 @@ function renderVisual() {
 function renderStatus() {
   const dot = $("agent-dot"), txt = $("agent-status");
   txt.parentElement.title = unheard() ? "Sends are saved. The agent picks them up when it listens again (on resume, it replays them in order)." : "";
+  if (locked()) { dot.className = "dot"; txt.textContent = "finished"; document.querySelector("header").classList.remove("working"); return; }
   if (gone) { dot.className = "dot gone"; txt.textContent = "server gone"; return; }
   if (!S) return;
   const a = S.agent || {};
-  if (S.finished) { dot.className = "dot"; txt.textContent = "finished"; document.querySelector("header").classList.remove("working"); return; }
   const working = a.status === "working";
   document.querySelector("header").classList.toggle("working", working);
   if (working) { dot.className = "dot working"; txt.innerHTML = `<span class="spin"></span> Agent working · ${fmtMs(Date.now() - Date.parse(a.since || 0))}`; }
@@ -778,10 +820,11 @@ function renderAside() {
   if (isExploring(q.id)) explore += `<div class="explore-wait"><span class="spin"></span> Exploring: the agent is writing a pros and cons table for this question.</div>`;
   aside.innerHTML = `
     <div class="head"><h3>Discussion</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
-    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`}`;
+    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent replies here.</div>`)}</div>
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><div class="thread-actions"><button id="stage-thread" type="button" title="Stage message (⌘↩)">Stage message</button><button class="primary" id="send-thread" type="button">Send message now</button></div></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
   if (lk) return;
+  $("send-thread").onclick = () => sendDiscussion(q.id);
   $("stage-thread").onclick = () => { const t = $("thread-in").value.trim(); if (t) stageThread(q.id, t); };
   $("thread-in").oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
 }
@@ -805,7 +848,7 @@ function renderFooter() {
   const parts = Object.entries(local.staged).map(([id, s]) => {
     const bits = [];
     if (s.reopen) bits.push("reopen"); if (s.defer) bits.push("defer");
-    if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
+    if (s.answer) bits.push(keysOf(s.answer).length ? "answer " + keyLabel(s.answer) : "text answer");
     if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
     return `${esc(id).toUpperCase()} ${bits.join(" ")}`;
   });
@@ -816,24 +859,32 @@ function renderFooter() {
     : `<span class="sent"><span class="spin"></span>Sent #${lp.seq} · waiting for the agent</span>`;
   const loose = typedAnswers().map((id) => esc(id).toUpperCase());
   const note = loose.length ? ` <span class="warn" id="unstaged-note">${loose.length > 1 ? "Typed answers on " + loose.join(", ") + " are" : "Typed answer on " + loose[0] + " is"} not staged and will not be sent; press Stage text to include ${loose.length > 1 ? "them" : "it"}.</span>` : "";
-  list.innerHTML = locked() ? "This grill is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
+  list.innerHTML = local.implementationRequested ? "Grill finished. Implementation requested. You can close this tab." : locked() ? "This grill is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
   const fa = $("finish-area");
   if (locked()) fa.innerHTML = "";
   else if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>`;
-  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish this grill? Everything staged goes with it; the agent writes the design doc and stops. <button id="finish-yes" class="ready" type="button">Finish grill</button><button id="finish-no" type="button">Cancel</button></span>`;
+  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish sends staged items and saves the plan. <button id="finish-yes" class="ready" type="button">Save plan only</button><button id="finish-implement" type="button">Finish Grill and Implement the Plan</button><button id="finish-no" type="button">Cancel</button></span>`;
   else {
     const a = (S && S.agent) || {}; const gate = sendState(false);
     const ready = allSettled() && a.status !== "working" && !lp && !gone;
     fa.innerHTML = `<button id="finish" type="button" class="${ready ? "ready" : ""}"${gate.disabled ? " disabled" : ""}${ready ? ` title="Every question is settled. Finish writes the design doc."` : gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}>Finish grill</button>`;
   }
   const f = $("finish"); if (f && !f.disabled) f.onclick = () => { confirmFinish = true; render(); };
-  const fy = $("finish-yes"); if (fy) fy.onclick = finishNow;
+  const fy = $("finish-yes"); if (fy) fy.onclick = () => finishNow(false);
+  const fi = $("finish-implement"); if (fi) fi.onclick = () => finishNow(true);
   const fn = $("finish-no"); if (fn) fn.onclick = () => { confirmFinish = false; render(); };
   renderSend();
 }
 function renderSend() {
   const { disabled, why } = sendState(); const n = stagedCount(); const b = $("send");
-  b.disabled = disabled; b.textContent = n ? `Send ${n} to Agent` : "Send to Agent";
+  b.hidden = !!local.implementationRequested; b.disabled = disabled; b.textContent = n ? `Send ${n} to Agent` : "Send to Agent";
+  const messages = Object.values(local.staged).reduce((count, s) => count + (s.thread?.length || 0), 0)
+    + typedNotes().filter(({ id }) => id !== "__visual").length;
+  if (messages && messages === n) b.textContent = messages === 1 ? "Send message only" : `Send ${messages} messages only`;
+  if ($("send-thread")) {
+    $("send-thread").disabled = !typed(local.drafts[selected], "thread") || sendState(false).disabled;
+    $("stage-thread").disabled = posting || !typed(local.drafts[selected], "thread");
+  }
   $("send-why").textContent = why;
 }
 
@@ -869,7 +920,7 @@ document.addEventListener("keydown", (e) => {
     const act = document.activeElement;
     const t = act && typeof act.value === "string" ? act.value.trim() : "";
     if (t) {
-      if (act.id === "thread-in") { const q = byId(selected); if (q) { e.preventDefault(); stageThread(q.id, t); return; } }
+      if (act.id === "thread-in") { const q = byId(selected); if (q) { e.preventDefault(); if (!posting) stageThread(q.id, t); return; } }
       if (act.id === "free") { const q = byId(selected); if (q) { e.preventDefault(); (local.drafts[q.id] = local.drafts[q.id] || {}).free = ""; stageAnswer(q.id, { kind: "text", text: t }); return; } }
       if (act.id === "feedback-in") { e.preventDefault(); stageFeedback(t); return; }
     }
