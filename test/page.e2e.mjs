@@ -348,7 +348,7 @@ try {
   await page.locator(".item", { hasText: "Q3" }).click(); await page.locator("#clear-staged").click(); // drop the option staged on q3 while send #2 was pending
   await page.locator(".item", { hasText: "Q4" }).click();
   await page.locator("#thread-in").fill("Meanwhile, a question"); await page.locator("#stage-thread").click();
-  check("send is enabled while the draw runs", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send 1 to Agent");
+  check("send is enabled while the draw runs", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send message only");
   await page.locator("#send").click();
   const midEv = JSON.parse(await srv.nth(5));
   check("a send goes out during the draw", midEv.seq === 4 && midEv.actions.length === 1 && midEv.actions[0].type === "thread" && midEv.actions[0].text === "Meanwhile, a question", JSON.stringify(midEv.actions));
@@ -490,7 +490,7 @@ try {
   check("multi: hint shown, both recommended options marked, why names the set", await page.locator(".multi-hint").count() === 1 && await page.locator(".opt.rec").count() === 2 && (await page.locator(".why b").textContent()) === "Why A + C.");
   await page.locator('.opt[data-opt="A"]').click();
   await page.locator('.opt[data-opt="B"]').click();
-  check("multi: two clicks stage two options", await page.locator(".opt.staged").count() === 2 && (await page.locator(".staged-line").textContent()).includes("Staged: options A + B") && (await page.locator("#staged-list").textContent()).includes("Q5 → A + B"));
+  check("multi: two clicks stage two options", await page.locator(".opt.staged").count() === 2 && (await page.locator(".staged-line").textContent()).includes("Staged: options A + B") && (await page.locator("#staged-list").textContent()).includes("Q5 answer A + B"));
   await page.locator('.opt[data-opt="B"]').click();
   await page.locator('.opt[data-opt="C"]').click();
   check("multi: toggling to the recommended set stages an accept", (await page.locator(".staged-line").textContent()).includes("Staged: accept A + C"));
@@ -524,10 +524,11 @@ try {
   await capture("typed-free-answer-only.png");
   await page.locator(".item", { hasText: "Q3" }).click();
   await page.locator("#thread-in").fill("Typed on Q3, never added");
-  check("typed: discussion text alone enables Send and is counted", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send 1 to Agent", await page.locator("#send").textContent());
+  check("typed: discussion text alone enables Send and is counted", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send message only", await page.locator("#send").textContent());
   check("typed: footer names the typed message", /Q3[^·]*typed/.test(await page.locator("#staged-list").textContent()), await page.locator("#staged-list").textContent());
   await page.locator(".item", { hasText: "Q5" }).click();
   await page.locator("#thread-in").fill("Typed on Q5, also not added");
+  check("discussion-only label counts messages across questions", (await page.locator("#send").textContent()) === "Send 2 messages only");
   await page.locator("#visualize").click();
   await page.locator("#feedback-in").fill("Typed visual note, not added");
   await page.locator("#visualize").click();

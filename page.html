@@ -790,7 +790,7 @@ function renderAside() {
   aside.innerHTML = `
     <div class="head"><h3>Discussion</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
     <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Add to discussion</button></div>`}`;
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Stage message</button></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
   if (lk) return;
   $("stage-thread").onclick = () => { const t = $("thread-in").value.trim(); if (t) stageThread(q.id, t); };
@@ -816,7 +816,7 @@ function renderFooter() {
   const parts = Object.entries(local.staged).map(([id, s]) => {
     const bits = [];
     if (s.reopen) bits.push("reopen"); if (s.defer) bits.push("defer");
-    if (s.answer) bits.push(keysOf(s.answer).length ? "→ " + keyLabel(s.answer) : "→ text");
+    if (s.answer) bits.push(keysOf(s.answer).length ? "answer " + keyLabel(s.answer) : "text answer");
     if (s.thread && s.thread.length) bits.push(`+${s.thread.length} msg`);
     return `${esc(id).toUpperCase()} ${bits.join(" ")}`;
   });
@@ -845,6 +845,9 @@ function renderFooter() {
 function renderSend() {
   const { disabled, why } = sendState(); const n = stagedCount(); const b = $("send");
   b.disabled = disabled; b.textContent = n ? `Send ${n} to Agent` : "Send to Agent";
+  const messages = Object.values(local.staged).reduce((count, s) => count + (s.thread?.length || 0), 0)
+    + typedNotes().filter(({ id }) => id !== "__visual").length;
+  if (messages && messages === n) b.textContent = messages === 1 ? "Send message only" : `Send ${messages} messages only`;
   $("send-why").textContent = why;
 }
 
