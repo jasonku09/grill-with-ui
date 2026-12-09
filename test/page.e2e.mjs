@@ -424,6 +424,25 @@ try {
     && (await page.locator("#finish-yes").evaluate((el) => getComputedStyle(el).animationName)) === "none");
   cr = await readable(["#finish-yes", "color"], ["#finish-yes", "backgroundColor"], 4.5);
   check("theme: the green confirm is readable in both themes", cr.ok, cr.extra);
+  // Rotate with Finish open, then switch views with the same confirmation still open.
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    for (const pane of ["main", "#visual-frame"]) {
+      if (pane === "#visual-frame") await page.locator("#visualize").click();
+      const fits = await page.evaluate((pane) => {
+        const withinWidth = (selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return box.width > 0 && box.left >= 0 && box.right <= innerWidth + 1;
+        };
+        return document.documentElement.scrollWidth <= innerWidth + 1
+          && [pane, "#finish-yes", "#finish-no", "#send"].every(withinWidth)
+          && document.querySelector(pane).getBoundingClientRect().width >= innerWidth * 0.95;
+      }, pane);
+      check(`responsive: ${pane} and finish actions fit at ${width}x${height}`, fits);
+    }
+    await page.locator("#visualize").click();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("#finish-no").click();
   check("cancel keeps the finish button", await page.locator("#finish").count() === 1 && await page.locator("#finish-yes").count() === 0);
   await page.locator("#finish").click(); await page.locator("#finish-yes").click();

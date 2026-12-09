@@ -212,14 +212,9 @@
   footer .confirm { font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
   #finish:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); animation: none; } #finish .spin { margin-right: 4px; }
 
-  /* Narrow screens. The desktop layout is three fixed columns (260px / flexible
-     / 33vw) in a 100vh grid. At 390px the middle column is crushed and the option
-     cards fall off the right edge. Below 760px the three panes stack into one
-     scrolling page and the action bar sticks to the bottom, so there is no need to
-     switch the browser into desktop mode. Tablets (768px) keep the three columns:
-     that width already fits. */
-  @media (max-width: 760px) {
-    body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 100vh; }
+  /* Stack before the navigation and discussion columns squeeze the question. */
+  @media (max-width: 1100px) {
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; min-height: 100vh; overflow-wrap: anywhere; }
     #banner, header, nav, main, #visual, aside, footer { grid-column: 1 / -1; grid-row: auto; }
 
     /* buttons carry white-space:nowrap; without wrapping they shove the
@@ -233,7 +228,10 @@
 
     /* panes join the page scroll instead of each scrolling on its own */
     main { overflow-y: visible; padding: 20px 16px 28px; }
+    .card { margin-inline: auto; }
+    .title-row { flex-wrap: wrap; gap: 8px; }
     .card h2 { font-size: 22px; }
+    textarea { font-size: 16px; }
     .opts { margin-top: 16px; }
     .opt { padding: 12px; gap: 10px; }
 
@@ -243,11 +241,24 @@
     /* "Send to Agent" must always be reachable */
     footer { position: sticky; bottom: 0; z-index: 4; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
 
+    footer .staged-list { flex-basis: 100%; }
+    footer .hint, footer .warn:empty { display: none; }
+    footer .confirm { flex-wrap: wrap; }
+    #finish-area { max-width: 100%; }
+    #levels { overflow-y: auto; }
+
     /* the fixed 420px width overflows a 390px screen */
     #terms, #levels { left: 12px; right: 12px; width: auto; max-height: 50vh; }
 
-    /* #visual-frame is height:100%, so the pane needs a resolved height */
-    #visual { height: 78vh; }
+    /* Long version notes can grow without taking space from the preview. */
+    #visual { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(12rem, 1fr); height: auto; min-height: 78vh; }
+    #visual-strip { flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; }
+    #visual-frame { min-height: 60vh; }
+  }
+
+  /* Leave the reading area free when browser chrome or rotation limits height. */
+  @media (max-width: 1100px) and (max-height: 540px) {
+    footer { position: static; }
   }
 
   /* Five looping animations had no escape hatch. The blanket reset below stops

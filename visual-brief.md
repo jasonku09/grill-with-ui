@@ -44,6 +44,9 @@ phrase each), which regions are assumed, and for a redraw what this version chan
 **Prototype** (kind = prototype): a working page, not a picture of one. Real layout, real
 controls; the clicks, toggles, and states the design has; plausible fake data for the topic.
 
+- Make the prototype usable in a narrow iframe and as a standalone page. Include a device-width
+  viewport, reflow controls at phone widths, and contain any table or tab scrolling within
+  that component so the rest of the page stays within the viewport.
 - **A change to an existing app** (an improvement or a new feature): the prototype shows
   what the user will actually see in the app, in place. Reproduce the real page it lands on,
   with the app's own chrome around it (navigation, header, sidebar, footer, neighbouring
