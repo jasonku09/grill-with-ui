@@ -345,11 +345,9 @@ try {
   writeState(s);
   await page.waitForFunction(() => !document.getElementById("staged-list").textContent.includes("Sent #3"), null, { timeout: 5000 });
   check("first draw in the background: questions view stays, header keeps Visualizing…, no iframe request for v0", await page.locator("body.visualize").count() === 0 && await page.locator("#visualize").isDisabled() && (await page.locator("#visualize").textContent()).includes("Visualizing…") && !((await page.locator("#visual-frame").getAttribute("src")) || "").includes("v=0"));
-  await page.locator(".item", { hasText: "Q3" }).click(); await page.locator("#clear-staged").click(); // drop the option staged on q3 while send #2 was pending
   await page.locator(".item", { hasText: "Q4" }).click();
-  await page.locator("#thread-in").fill("Meanwhile, a question"); await page.locator("#stage-thread").click();
-  check("send is enabled while the draw runs", await page.locator("#send").isEnabled() && (await page.locator("#send").textContent()) === "Send message only");
-  await page.locator("#send").click();
+  await page.locator("#thread-in").fill("Meanwhile, a question");
+  await page.getByRole("button", { name: "Send message now" }).click();
   const midEv = JSON.parse(await srv.nth(5));
   check("a send goes out during the draw", midEv.seq === 4 && midEv.actions.length === 1 && midEv.actions[0].type === "thread" && midEv.actions[0].text === "Meanwhile, a question", JSON.stringify(midEv.actions));
   await page.waitForFunction(() => document.getElementById("staged-list").textContent.includes("Sent #4"));
@@ -360,6 +358,8 @@ try {
   writeState(s);
   await page.waitForFunction(() => !document.getElementById("staged-list").textContent.includes("Sent #4"), null, { timeout: 5000 });
   check("mid-draw send handled: reply shown, still drawing, still on the questions", (await page.locator("aside").textContent()).includes("Answered while drawing.") && await page.locator("aside .msg.pending").count() === 0 && await page.locator("body.visualize").count() === 0 && await page.locator("#visualize").isDisabled());
+  check("immediate discussion leaves the answer staged and clears the sent draft", (await page.locator("#staged-list").textContent()).includes("Q3 answer") && await page.locator("#thread-in").inputValue() === "");
+  await page.locator(".item", { hasText: "Q3" }).click(); await page.locator("#clear-staged").click(); // drop the option staged on q3 while send #2 was pending
   // a first draw that runs over ten minutes releases the header button so the user can try again
   s.visual.drawing = { since: new Date(Date.now() - 11 * 60 * 1000).toISOString(), seq: 3 }; writeState(s);
   await page.waitForFunction(() => !document.getElementById("visualize").disabled, null, { timeout: 5000 });

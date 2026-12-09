@@ -76,7 +76,8 @@ In any project:
 The agent opens the page in your browser and prints its URL too, in case no browser
 could be opened (a headless or remote machine). Answer by clicking an option (the recommended one is
 outlined) or writing free text. A card marked "Pick one or more" takes any number of
-options, and each click toggles one. Start a discussion in the right-hand panel; use **Defer** and **Reopen** on a card when
+options, and each click toggles one. In the discussion panel, **Send message now** sends just that question’s message immediately.
+**Stage message** saves it for the next batch. Use **Defer** and **Reopen** on a card when
 you want to. Staged actions and typed drafts survive a reload. **Send N to Agent** (⌘↩)
 ships staged actions together with text left in any question's discussion or the visual
 feedback box, including questions you navigated away from. These notes count toward the

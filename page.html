@@ -199,6 +199,8 @@
   .procon .pro li::marker { color: var(--ok); } .procon .con li::marker { color: var(--accent); }
   aside .compose { padding: 12px 22px 18px; border-top: 1px solid var(--rule); display: grid; gap: 8px; } aside .compose button { justify-self: end; }
 
+  .thread-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+
   footer { grid-row: 4; grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 12px 24px; border-top: 1px solid var(--rule); background: var(--panel); }
   footer .staged-list { font-size: 13px; color: var(--ink-2); flex: 1; } footer .staged-list b { color: var(--stage); } footer .staged-list .sent { color: var(--stage); display: inline-flex; align-items: center; gap: 6px; }
   #finish.ready { background: var(--ok); border-color: var(--ok); color: var(--on-fill); font-weight: 600; animation: ready 1.2s ease-in-out infinite; }
@@ -519,7 +521,9 @@ function buildActions() {
   for (const t of local.vfeedback) out.push({ type: "visual-feedback", text: t, subagent: useSubagent() });
   return out;
 }
+let posting = false;
 function sendState(needStaged = true) {
+  if (posting) return { disabled: true, why: "" };
   const a = (S && S.agent) || {};
   if (locked()) return { disabled: true, why: "" };
   if (gone) return { disabled: true, why: "server gone" };
@@ -538,10 +542,25 @@ function sendState(needStaged = true) {
   return { disabled: false, why: "" };
 }
 async function post(actions) {
+  if (posting) return null;
+  posting = true;
+  renderSend();
   let r, j = {};
   try { r = await fetch(withToken("/send"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actions }) }); j = await r.json().catch(() => ({})); } catch { r = null; }
+  posting = false;
+  renderSend();
   if (!j.ok) $("send-why").textContent = "Send failed: " + (j.error || (r && r.status) || "no server");
   return j.ok ? j : null;
+}
+async function sendDiscussion(id) {
+  const text = typed(local.drafts[id], "thread");
+  if (!text || sendState(false).disabled) return;
+  const actions = [{ q: id, type: "thread", text }];
+  const receipt = await post(actions);
+  if (!receipt) return;
+  if (typed(local.drafts[id], "thread") === text) delete local.drafts[id].thread;
+  local.pending.push({ seq: receipt.seq, at: new Date().toISOString(), actions });
+  commit();
 }
 async function send() {
   const { disabled } = sendState(); if (disabled) return;
@@ -789,10 +808,11 @@ function renderAside() {
   if (isExploring(q.id)) explore += `<div class="explore-wait"><span class="spin"></span> Exploring: the agent is writing a pros and cons table for this question.</div>`;
   aside.innerHTML = `
     <div class="head"><h3>Discussion</h3><div class="sub">${esc(q.id).toUpperCase()} · ${esc(q.title)}<span class="count">${thread.length} message${thread.length === 1 ? "" : "s"}</span></div></div>
-    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent answers here on the next send.</div>`)}</div>
-    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><button id="stage-thread" type="button" title="Stage message (⌘↩)">Stage message</button></div>`}`;
+    <div class="msgs">${explore}${msgs || (explore ? "" : `<div class="empty-thread">Nothing yet. Ask anything about this question; the agent replies here.</div>`)}</div>
+    ${lk ? "" : `<div class="compose"><textarea id="thread-in" placeholder="Dig deeper on ${esc(q.id).toUpperCase()}…">${esc(d.thread || "")}</textarea><div class="thread-actions"><button id="stage-thread" type="button" title="Stage message (⌘↩)">Stage message</button><button class="primary" id="send-thread" type="button">Send message now</button></div></div>`}`;
   aside.querySelectorAll("[data-rm]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); removeThread(q.id, Number(a.dataset.rm)); }));
   if (lk) return;
+  $("send-thread").onclick = () => sendDiscussion(q.id);
   $("stage-thread").onclick = () => { const t = $("thread-in").value.trim(); if (t) stageThread(q.id, t); };
   $("thread-in").oninput = (e) => { (local.drafts[q.id] = local.drafts[q.id] || {}).thread = e.target.value; save(); renderFooter(); };
 }
@@ -848,6 +868,10 @@ function renderSend() {
   const messages = Object.values(local.staged).reduce((count, s) => count + (s.thread?.length || 0), 0)
     + typedNotes().filter(({ id }) => id !== "__visual").length;
   if (messages && messages === n) b.textContent = messages === 1 ? "Send message only" : `Send ${messages} messages only`;
+  if ($("send-thread")) {
+    $("send-thread").disabled = !typed(local.drafts[selected], "thread") || sendState(false).disabled;
+    $("stage-thread").disabled = posting || !typed(local.drafts[selected], "thread");
+  }
   $("send-why").textContent = why;
 }
 
@@ -883,7 +907,7 @@ document.addEventListener("keydown", (e) => {
     const act = document.activeElement;
     const t = act && typeof act.value === "string" ? act.value.trim() : "";
     if (t) {
-      if (act.id === "thread-in") { const q = byId(selected); if (q) { e.preventDefault(); stageThread(q.id, t); return; } }
+      if (act.id === "thread-in") { const q = byId(selected); if (q) { e.preventDefault(); if (!posting) stageThread(q.id, t); return; } }
       if (act.id === "free") { const q = byId(selected); if (q) { e.preventDefault(); (local.drafts[q.id] = local.drafts[q.id] || {}).free = ""; stageAnswer(q.id, { kind: "text", text: t }); return; } }
       if (act.id === "feedback-in") { e.preventDefault(); stageFeedback(t); return; }
     }
