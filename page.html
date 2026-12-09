@@ -212,6 +212,7 @@
   @keyframes ready { 0%, 100% { background-color: var(--ok); border-color: var(--ok); } 50% { background-color: var(--ok-pulse); border-color: var(--ok-pulse); } }
   footer .hint { font-size: 12px; color: var(--ink-3); } footer .warn { font-size: 12px; color: var(--accent); }
   footer .confirm { font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+  #finish-implement { white-space: normal; }
   #finish:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); animation: none; } #finish .spin { margin-right: 4px; }
 
   /* Stack before the navigation and discussion columns squeeze the question. */
@@ -570,10 +571,13 @@ async function send() {
   if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
 // Finish is not staged: confirming ships everything staged plus the finish action in one event, right away.
-async function finishNow() {
+async function finishNow(implement) {
   if (sendState(false).disabled || isFinishing()) return;
   carryTyped();
-  const actions = buildActions().concat([visual() ? { type: "finish", subagent: useSubagent() } : { type: "finish" }]);
+  const finish = { type: "finish" };
+  if (visual()) finish.subagent = useSubagent();
+  if (implement) finish.implement = true;
+  const actions = buildActions().concat(finish);
   const j = await post(actions);
   if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
@@ -851,14 +855,15 @@ function renderFooter() {
   const fa = $("finish-area");
   if (locked()) fa.innerHTML = "";
   else if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>`;
-  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish this grill? Everything staged goes with it; the agent writes the design doc and stops. <button id="finish-yes" class="ready" type="button">Finish grill</button><button id="finish-no" type="button">Cancel</button></span>`;
+  else if (confirmFinish) fa.innerHTML = `<span class="confirm">Finish sends staged items and saves the plan. <button id="finish-yes" class="ready" type="button">Save plan only</button><button id="finish-implement" type="button">Finish Grill and Implement the Plan</button><button id="finish-no" type="button">Cancel</button></span>`;
   else {
     const a = (S && S.agent) || {}; const gate = sendState(false);
     const ready = allSettled() && a.status !== "working" && !lp && !gone;
     fa.innerHTML = `<button id="finish" type="button" class="${ready ? "ready" : ""}"${gate.disabled ? " disabled" : ""}${ready ? ` title="Every question is settled. Finish writes the design doc."` : gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}>Finish grill</button>`;
   }
   const f = $("finish"); if (f && !f.disabled) f.onclick = () => { confirmFinish = true; render(); };
-  const fy = $("finish-yes"); if (fy) fy.onclick = finishNow;
+  const fy = $("finish-yes"); if (fy) fy.onclick = () => finishNow(false);
+  const fi = $("finish-implement"); if (fi) fi.onclick = () => finishNow(true);
   const fn = $("finish-no"); if (fn) fn.onclick = () => { confirmFinish = false; render(); };
   renderSend();
 }

@@ -435,7 +435,7 @@ try {
           return box.width > 0 && box.left >= 0 && box.right <= innerWidth + 1;
         };
         return document.documentElement.scrollWidth <= innerWidth + 1
-          && [pane, "#finish-yes", "#finish-no", "#send"].every(withinWidth)
+          && [pane, "#finish-yes", "#finish-implement", "#finish-no", "#send"].every(withinWidth)
           && document.querySelector(pane).getBoundingClientRect().width >= innerWidth * 0.95;
       }, pane);
       check(`responsive: ${pane} and finish actions fit at ${width}x${height}`, fits);
@@ -445,9 +445,9 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("#finish-no").click();
   check("cancel keeps the finish button", await page.locator("#finish").count() === 1 && await page.locator("#finish-yes").count() === 0);
-  await page.locator("#finish").click(); await page.locator("#finish-yes").click();
+  await page.locator("#finish").click(); await page.getByRole("button", { name: "Finish Grill and Implement the Plan" }).click();
   const finEv = JSON.parse(await srv.nth(7));
-  check("finish fires immediately, staged actions first, finish last", finEv.seq === 6 && finEv.actions.length === 2 && finEv.actions[0].type === "thread" && finEv.actions[0].text === "final note" && finEv.actions[1].type === "finish" && finEv.actions[1].subagent === false, JSON.stringify(finEv.actions));
+  check("finish fires immediately, staged actions first, finish last", finEv.seq === 6 && finEv.actions.length === 2 && finEv.actions[0].type === "thread" && finEv.actions[0].text === "final note" && finEv.actions[1].type === "finish" && finEv.actions[1].subagent === false && finEv.actions[1].implement === true, JSON.stringify(finEv.actions));
   await page.waitForFunction(() => { const f = document.getElementById("finish"); return !!f && f.textContent.includes("Finishing…"); });
   check("finish button shows finishing; staging cleared", await page.locator("#finish").isDisabled() && await page.locator("#finish .spin").count() === 1 && (await page.locator("#send").textContent()) === "Send to Agent");
 
@@ -597,7 +597,7 @@ try {
   await page.unroute("**/send", rejectSend);
   await page.locator("#finish").click(); await page.locator("#finish-yes").click();
   typedFin = JSON.parse(await srv.nth(4));
-  check("typed: finish carries typed discussion text before the finish action", typedFin.actions.length === 2 && typedFin.actions[0].q === "q3" && typedFin.actions[0].type === "thread" && typedFin.actions[0].text === "Typed before finishing" && typedFin.actions[1].type === "finish", JSON.stringify(typedFin.actions));
+  check("typed: finish carries typed discussion text before the finish action", typedFin.actions.length === 2 && typedFin.actions[0].q === "q3" && typedFin.actions[0].type === "thread" && typedFin.actions[0].text === "Typed before finishing" && typedFin.actions[1].type === "finish" && !("implement" in typedFin.actions[1]), JSON.stringify(typedFin.actions));
   if (evidence) writeFileSync(join(evidence, "typed-note-events.json"), JSON.stringify({ send: typedEv, finish: typedFin }, null, 2));
   // The server logs the finish before the browser saves its cleared staging; wait for that
   // commit so the importance fixture below starts with nothing staged.

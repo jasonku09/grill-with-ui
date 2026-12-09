@@ -126,9 +126,10 @@ The checkbox hides when the grill is finished. Finish reconciles and copies the 
 visual next to the design doc as
 `docs/<topic>-visual.html`.
 
-**Finish grill** sends at once (after an inline confirm), including the same pending items
-as Send; the agent writes the design doc to the path shown in the header (default
-`docs/<topic>-design.md` in your project) and stops.
+Choose **Finish grill**, then **Save plan only** or **Finish Grill and Implement the Plan**.
+The implementation option asks the agent to build and verify the agreed plan after saving the
+design doc and any final visual. Both choices include the same pending items as Send and write the design doc to the
+path shown in the header (default `docs/<topic>-design.md` in your project).
 
 To pick up an unfinished grill, in the same project:
 
