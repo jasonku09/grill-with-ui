@@ -127,6 +127,7 @@ visual next to the design doc as
 `docs/<topic>-visual.html`.
 
 Choose **Finish grill**, then **Save plan only** or **Finish Grill and Implement the Plan**.
+Once the server accepts the implementation request, the grill is finished and you can close the tab.
 The implementation option asks the agent to build and verify the agreed plan after saving the
 design doc and any final visual. Both choices include the same pending items as Send and write the design doc to the
 path shown in the header (default `docs/<topic>-design.md` in your project).

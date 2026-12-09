@@ -404,7 +404,7 @@ function chipRow(o) {
     .map((a) => `<span class="chip ${RATING_CLASS[r[a.key]]}" title="${esc(a.name)}: ${esc(r[a.key])}">${esc(a.name)}</span>`).join("");
   return chips ? `<div class="chips">${chips}</div>` : "";
 }
-const locked = () => !!(S && S.finished);
+const locked = () => !!(local.implementationRequested || S?.finished);
 const visual = () => (S && S.visual && typeof S.visual === "object" ? S.visual : null);
 const hasVisual = () => { const v = visual(); return !!v && (Number(v.version) || 0) >= 1; }; // version 0 = first draw still running, nothing to show
 const drawing = () => { const v = visual(); return v && v.drawing && typeof v.drawing === "object" ? v.drawing : null; };
@@ -440,7 +440,11 @@ function onState() {
   const key = "grill:" + (S.project || "") + ":" + (S.created || "");
   if (key !== storeKey) { storeKey = key; load(); }
   const handled = Number((S.agent || {}).handled) || 0;
-  const still = local.pending.filter((p) => p.seq > handled);
+  // Older pages kept accepted implementation requests in the pending queue.
+  const implementation = local.pending.find(p => p.actions.some(a => a.type === "finish" && a.implement === true));
+  if (implementation) local.implementationRequested = true;
+  if (S.finished && local.implementationRequested) { delete local.implementationRequested; save(); }
+  const still = local.pending.filter((p) => p !== implementation && p.seq > handled);
   if (still.length !== local.pending.length) {
     local.pending = still; save();
     if (!still.length) { const cur = byId(selected); if (!cur || !isOpen(cur)) selected = (firstOpen() || {}).id || selected; }
@@ -579,7 +583,10 @@ async function finishNow(implement) {
   if (implement) finish.implement = true;
   const actions = buildActions().concat(finish);
   const j = await post(actions);
-  if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
+  if (!j) return;
+  if (implement) local.implementationRequested = true;
+  else local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions });
+  local.staged = {}; local.vfeedback = []; confirmFinish = false; commit();
 }
 // Visualize is not staged either: the first click (and Regenerate) is a generate request, like Explore deeper.
 async function visualize() {
@@ -628,6 +635,7 @@ function withThreadScroll(fn) {
 function renderBanner() {
   const b = $("banner");
   if (S && S.finished) { b.className = "show done"; b.textContent = `Finished · the design doc was written to ${S.finished.doc || S.doc || "the doc path"}${S.finished.visual ? ", the visual to " + S.finished.visual : ""}${S.finished.at ? " at " + timeOf(S.finished.at) : ""}.`; }
+  else if (local.implementationRequested) { b.className = "show done"; b.textContent = "Grill finished. Implementation requested. You can close this tab."; }
   else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the grill from the terminal; this tab reconnects by itself."; }
   else { b.className = ""; b.textContent = ""; }
 }
@@ -688,10 +696,10 @@ function renderVisual() {
 function renderStatus() {
   const dot = $("agent-dot"), txt = $("agent-status");
   txt.parentElement.title = unheard() ? "Sends are saved. The agent picks them up when it listens again (on resume, it replays them in order)." : "";
+  if (locked()) { dot.className = "dot"; txt.textContent = "finished"; document.querySelector("header").classList.remove("working"); return; }
   if (gone) { dot.className = "dot gone"; txt.textContent = "server gone"; return; }
   if (!S) return;
   const a = S.agent || {};
-  if (S.finished) { dot.className = "dot"; txt.textContent = "finished"; document.querySelector("header").classList.remove("working"); return; }
   const working = a.status === "working";
   document.querySelector("header").classList.toggle("working", working);
   if (working) { dot.className = "dot working"; txt.innerHTML = `<span class="spin"></span> Agent working · ${fmtMs(Date.now() - Date.parse(a.since || 0))}`; }
@@ -851,7 +859,7 @@ function renderFooter() {
     : `<span class="sent"><span class="spin"></span>Sent #${lp.seq} · waiting for the agent</span>`;
   const loose = typedAnswers().map((id) => esc(id).toUpperCase());
   const note = loose.length ? ` <span class="warn" id="unstaged-note">${loose.length > 1 ? "Typed answers on " + loose.join(", ") + " are" : "Typed answer on " + loose[0] + " is"} not staged and will not be sent; press Stage text to include ${loose.length > 1 ? "them" : "it"}.</span>` : "";
-  list.innerHTML = locked() ? "This grill is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
+  list.innerHTML = local.implementationRequested ? "Grill finished. Implementation requested. You can close this tab." : locked() ? "This grill is finished." : (n ? `<b>${n} staged</b> · ${parts.join(" · ")}${sent ? " · " + sent : ""}` : sent || "Nothing staged. Pick an option or write in the discussion.") + note;
   const fa = $("finish-area");
   if (locked()) fa.innerHTML = "";
   else if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>`;
@@ -869,7 +877,7 @@ function renderFooter() {
 }
 function renderSend() {
   const { disabled, why } = sendState(); const n = stagedCount(); const b = $("send");
-  b.disabled = disabled; b.textContent = n ? `Send ${n} to Agent` : "Send to Agent";
+  b.hidden = !!local.implementationRequested; b.disabled = disabled; b.textContent = n ? `Send ${n} to Agent` : "Send to Agent";
   const messages = Object.values(local.staged).reduce((count, s) => count + (s.thread?.length || 0), 0)
     + typedNotes().filter(({ id }) => id !== "__visual").length;
   if (messages && messages === n) b.textContent = messages === 1 ? "Send message only" : `Send ${messages} messages only`;
