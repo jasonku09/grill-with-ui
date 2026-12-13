@@ -2,7 +2,7 @@
 <html lang="en" data-theme="__GRILL_THEME__">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>grill</title>
 <style>
   :root {
@@ -59,6 +59,15 @@
   header.working #progress { display: block; }
   #progress::after { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--stage); animation: slide 1.4s ease-in-out infinite; }
   @keyframes slide { from { left: -30%; } to { left: 100%; } }
+  /* Wrappers for the phone layout. On a wide screen they leave no box of their own: the header
+     stays one flex line, the list stays the body grid's first cell, and the sheet chrome is gone.
+     The explicit order values restore the original left-to-right sequence across the wrappers, so
+     nothing moves at 1440px. */
+  .h-row, #more-sheet, #q-sheet { display: contents; }
+  #more-toggle, .sheet-close, #q-switcher, #q-sheet-head { display: none; }
+  header h1 { order: 0; } header .path { order: 1; } #intent { order: 2; }
+  #levels-toggle { order: 3; } #levels { order: 3; } #terms-toggle { order: 4; } #terms { order: 4; }
+  #visualize { order: 5; } #subagent-opt { order: 6; } header .status { order: 7; } #theme-toggle { order: 8; }
   #levels-toggle, #terms-toggle, #visualize { font-size: 12px; padding: 4px 10px; }
   #theme-toggle { display: inline-flex; align-items: center; padding: 4px 8px; }
   #theme-toggle svg { display: none; width: 15px; height: 15px; }
@@ -212,42 +221,129 @@
   footer .confirm { font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
   #finish:disabled { background: var(--panel); border-color: var(--rule); color: var(--ink-3); animation: none; } #finish .spin { margin-right: 4px; }
 
-  /* Narrow screens. The desktop layout is three fixed columns (260px / flexible
-     / 33vw) in a 100vh grid. At 390px the middle column is crushed and the option
-     cards fall off the right edge. Below 760px the three panes stack into one
-     scrolling page and the action bar sticks to the bottom, so there is no need to
-     switch the browser into desktop mode. Tablets (768px) keep the three columns:
-     that width already fits. */
-  @media (max-width: 760px) {
-    body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 100vh; }
-    #banner, header, nav, main, #visual, aside, footer { grid-column: 1 / -1; grid-row: auto; }
+  /* Phone and small-tablet layout. One column below 1200px wide, and also on a short landscape
+     screen where a 1200px-wide tablet would otherwise keep three columns in 390px of height.
+     The page scrolls as a whole, so the action bar is fixed to the bottom and the question list
+     becomes a sheet opened from a sticky switcher. 100dvh follows a mobile browser's collapsing
+     chrome; the 100vh line before it is the fallback for engines without dvh. */
+  @media (max-width: 1199px), (max-height: 499px) {
+    body {
+      grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+      height: auto; min-height: 100vh; min-height: 100dvh;
+      padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    }
+    #banner, header, #q-switcher, main, #visual, aside, footer { grid-column: 1 / -1; grid-row: auto; }
 
-    /* buttons carry white-space:nowrap; without wrapping they shove the
-       status text past the right edge */
-    header { flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
-    header h1 { font-size: 17px; flex-basis: 100%; }
-    header .status { margin-left: 0; }
+    #banner { padding: 9px max(16px, env(safe-area-inset-right)) 9px max(16px, env(safe-area-inset-left)); }
 
-    /* the question list stays within reach without eating the screen */
-    nav { max-height: 24vh; border-right: 0; border-bottom: 1px solid var(--rule); }
+    /* Two rows: topic, status, theme and More; then the doc path beside the intent. Each row is
+       its own flex line, so a long intent ellipsizes instead of sizing every header column. */
+    header {
+      display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px;
+      padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+    }
+    .h-row { display: flex; width: 100%; align-items: center; gap: 8px; min-width: 0; }
+    header h1 { flex: 1 1 0; font-size: 18px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    header .status { flex: 0 1 auto; order: 0; margin-left: 0; min-width: 0; font-size: 12px; gap: 6px; }
+    header .status #agent-status { display: block; max-width: 24vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #theme-toggle, #more-toggle { flex: 0 0 auto; }
+    #theme-toggle { order: 0; }
+    #more-toggle { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; }
+    header .path { flex: 1 1 auto; font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #intent.show { display: block; flex: 1 1 0; min-width: 0; font-size: 13px; }
 
-    /* panes join the page scroll instead of each scrolling on its own */
-    main { overflow-y: visible; padding: 20px 16px 28px; }
+    /* A sticky switcher keeps the current question in reach while the card scrolls away. */
+    #q-switcher {
+      display: block; position: sticky; top: 0; z-index: 3; background: var(--panel);
+      border-bottom: 1px solid var(--rule);
+      padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+    }
+    #q-switch { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; text-align: left; }
+    #q-switch .q-tag { flex-shrink: 0; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+    #q-switch-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    #q-switch .chev { margin-left: auto; flex-shrink: 0; color: var(--ink-3); }
+
+    /* The full question list is a sheet; nav keeps its markup and becomes its scrolling body. */
+    #q-sheet { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 16; max-height: 85vh; max-height: 85dvh; flex-direction: column; background: var(--panel); border-top: 1px solid var(--rule); box-shadow: 0 -12px 40px rgba(0,0,0,.18); }
+    #q-sheet.show { display: flex; }
+    #q-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); border-bottom: 1px solid var(--rule); }
+    #q-sheet-head b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+    #q-sheet-close, #more-close { min-height: 44px; }
+    #q-sheet nav { max-height: calc(85dvh - 56px); border-right: 0; border-bottom: 0; overflow-y: auto; }
+    #q-sheet nav .item { padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); grid-template-columns: 30px minmax(0, 1fr) auto; }
+    body:has(#q-sheet.show), body:has(#more-sheet.show) { overflow: hidden; }
+
+    /* More holds every control that no longer fits the two-row header. It is a bottom sheet
+       with 44px rows; its popovers (terms, levels) read inline instead of floating. */
+    #more-sheet {
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 16;
+      max-height: 80vh; max-height: 80dvh; overflow-y: auto; flex-direction: column; align-items: stretch; gap: 8px;
+      padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background: var(--panel); border-top: 1px solid var(--rule); box-shadow: 0 -12px 40px rgba(0,0,0,.18);
+    }
+    #more-sheet.show { display: flex; }
+    #more-sheet > * { order: 0; }
+    #more-sheet > button { min-height: 44px; text-align: left; }
+    #more-close { display: inline-flex; align-items: center; justify-content: center; }
+    #subagent-opt { min-height: 44px; font-size: 13px; }
+    #more-sheet #terms, #more-sheet #levels { position: static; width: auto; max-width: none; max-height: none; margin: 0; box-shadow: none; border-radius: 6px; }
+    #more-sheet .lv-row { grid-template-columns: 22px minmax(0, 1fr); }
+    #more-sheet .lv-row .d { grid-column: 2; }
+
+    /* Panes join the page scroll instead of each scrolling on its own. */
+    main { overflow-y: visible; padding: 20px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
+    .card { max-width: 100%; }
     .card h2 { font-size: 22px; }
+    .title-row { flex-wrap: wrap; gap: 8px; }
     .opts { margin-top: 16px; }
-    .opt { padding: 12px; gap: 10px; }
+    .opt { padding: 12px; gap: 10px; grid-template-columns: 24px minmax(0, 1fr) auto; }
+    .card .body { max-width: 100%; }
 
-    aside { border-left: 0; border-top: 1px solid var(--rule); grid-template-rows: auto auto auto; }
+    aside { border-left: 0; border-top: 1px solid var(--rule); grid-template-rows: auto auto auto; grid-template-columns: minmax(0, 1fr); }
     aside .msgs { overflow-y: visible; }
+    aside .head, aside .msgs, aside .compose { padding-left: max(16px, env(safe-area-inset-right)); padding-right: max(16px, env(safe-area-inset-left)); }
 
-    /* "Send to Agent" must always be reachable */
-    footer { position: sticky; bottom: 0; z-index: 4; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
+    /* One-row action bar: Send and Finish only. The staged summary and the shortcut hint live on
+       desktop; a send warning floats above the bar instead of widening it. */
+    footer {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; flex-wrap: nowrap; gap: 8px;
+      padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    footer .staged-list, footer .hint { display: none; }
+    footer .warn:empty { display: none; }
+    footer .warn { position: absolute; left: 12px; right: 12px; bottom: calc(100% + 6px); padding: 6px 10px; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; }
+    #finish-area { display: flex; flex: 0 0 auto; }
+    #finish, #finish-yes, #finish-no { min-height: 44px; }
+    #send { flex: 1 1 auto; min-width: 0; min-height: 44px; overflow: hidden; text-overflow: ellipsis; }
+    footer .confirm {
+      position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 13;
+      flex-wrap: wrap; gap: 8px; padding: 12px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+      background: var(--panel); border-top: 1px solid var(--rule);
+    }
+    /* The on-screen keyboard covers the bar; hiding it while a textarea owns focus keeps the
+       field in view instead of the bar riding the viewport. */
+    body:has(textarea:focus) footer { display: none; }
 
-    /* the fixed 420px width overflows a 390px screen */
-    #terms, #levels { left: 12px; right: 12px; width: auto; max-height: 50vh; }
+    /* 16px keeps iOS from zooming the page when a field takes focus. */
+    textarea { font-size: 16px; }
 
-    /* #visual-frame is height:100%, so the pane needs a resolved height */
-    #visual { height: 78vh; }
+    /* Secondary links get a 24px tap target (WCAG 2.2 target size) without inflating their type. */
+    .links { gap: 8px 18px; flex-wrap: wrap; }
+    .links a, #visual-strip a, .crumb a { display: inline-flex; align-items: center; min-height: 24px; }
+
+    /* #visual-frame is height:100%, so the pane needs a resolved height; the strip wraps rather
+       than shrinking its version note and links into an unreadable line. */
+    #visual { height: 78vh; height: 78dvh; grid-template-columns: minmax(0, 1fr); }
+    #visual-strip { flex-wrap: wrap; gap: 6px 14px; padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); }
+    #visual-strip .right { margin-left: 0; width: 100%; }
+    body.visualize #q-switcher { display: none; }
+
+    /* Long tokens, URLs and code wrap inside their column instead of widening the page. */
+    header, main, aside, nav, #visual-strip, footer { min-width: 0; }
+    .card h2, .card .body, .why, .opt, .item, .msg .text, .term, .lv-row, .crumb, #staged-list, .procon, .procon li, .note, .sub, .chip, #visual-strip { overflow-wrap: anywhere; }
+    code { overflow-wrap: anywhere; }
+    .chip { white-space: normal; }
+    .info::after { max-width: calc(100vw - 24px); }
   }
 
   /* Five looping animations had no escape hatch. The blanket reset below stops
@@ -276,29 +372,45 @@
 <body>
 <div id="banner"></div>
 <header>
-  <h1 id="topic">grill</h1>
-  <span class="path" id="doc-path"></span>
-  <span id="intent"></span>
-  <button id="levels-toggle" type="button" hidden>Levels</button>
-  <div id="levels"><h4>Importance levels</h4>
-    <div class="lv-row"><span class="sdot careful lvc-careful"></span><b>Decide carefully</b><span class="d">High stakes and a close call: your judgement changes the outcome.</span></div>
-    <div class="lv-row"><span class="sdot yours lvc-yours"></span><b>Your call</b><span class="d">Taste or preference; the agent only has a lean.</span></div>
-    <div class="lv-row"><span class="sdot check lvc-check"></span><b>Check</b><span class="d">Stakes are real but the answer is clear: read the why and confirm.</span></div>
-    <div class="lv-row"><span class="sdot skim lvc-skim"></span><b>Skim</b><span class="d">Low stakes: accept unless something jumps out.</span></div>
+  <div class="h-row h-row-1">
+    <h1 id="topic">grill</h1>
+    <span class="status"><span class="dot" id="agent-dot"></span><span id="agent-status">connecting…</span></span>
+    <button id="theme-toggle" type="button" data-mode="system">
+      <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.7a6.3 6.3 0 0 1 0 12.6z" fill="currentColor"/></svg>
+      <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3 3l1.3 1.3M11.7 11.7L13 13M13 3l-1.3 1.3M4.3 11.7L3 13"/></g></svg>
+      <svg class="i-dark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="more-toggle" type="button" aria-expanded="false" aria-controls="more-sheet">More</button>
   </div>
-  <button id="terms-toggle" type="button">Terms</button>
-  <div id="terms"></div>
-  <button id="visualize" type="button" hidden>Visualize</button>
-  <span id="subagent-opt" hidden><input type="checkbox" id="use-subagent" checked><label for="use-subagent">Use subagent</label><span id="subagent-info" class="info" tabindex="0" role="img" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</span></span>
-  <span class="status"><span class="dot" id="agent-dot"></span><span id="agent-status">connecting…</span></span>
-  <button id="theme-toggle" type="button" data-mode="system">
-    <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.7a6.3 6.3 0 0 1 0 12.6z" fill="currentColor"/></svg>
-    <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v1.8M8 13.2V15M1 8h1.8M13.2 8H15M3 3l1.3 1.3M11.7 11.7L13 13M13 3l-1.3 1.3M4.3 11.7L3 13"/></g></svg>
-    <svg class="i-dark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-  </button>
+  <div class="h-row h-row-2">
+    <span class="path" id="doc-path"></span>
+    <span id="intent"></span>
+  </div>
+  <div id="more-sheet" role="dialog" aria-label="Session controls">
+    <button id="levels-toggle" type="button" hidden>Levels</button>
+    <div id="levels"><h4>Importance levels</h4>
+      <div class="lv-row"><span class="sdot careful lvc-careful"></span><b>Decide carefully</b><span class="d">High stakes and a close call: your judgement changes the outcome.</span></div>
+      <div class="lv-row"><span class="sdot yours lvc-yours"></span><b>Your call</b><span class="d">Taste or preference; the agent only has a lean.</span></div>
+      <div class="lv-row"><span class="sdot check lvc-check"></span><b>Check</b><span class="d">Stakes are real but the answer is clear: read the why and confirm.</span></div>
+      <div class="lv-row"><span class="sdot skim lvc-skim"></span><b>Skim</b><span class="d">Low stakes: accept unless something jumps out.</span></div>
+    </div>
+    <button id="terms-toggle" type="button">Terms</button>
+    <div id="terms"></div>
+    <button id="visualize" type="button" hidden>Visualize</button>
+    <span id="subagent-opt" hidden><input type="checkbox" id="use-subagent" checked><label for="use-subagent">Use subagent</label><span id="subagent-info" class="info" tabindex="0" role="img" aria-label="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster." data-tip="Using subagents frees up your main context for grilling. You can switch this off once you are done grilling to make the visualization build faster.">i</span></span>
+    <button class="sheet-close" id="more-close" type="button">Done</button>
+  </div>
   <div id="progress"></div>
 </header>
-<nav id="nav"><div class="empty">Connecting…</div></nav>
+<div id="q-switcher">
+  <button id="q-switch" type="button" aria-haspopup="dialog" aria-controls="q-sheet" aria-expanded="false">
+    <span class="q-tag">Question</span><span id="q-switch-label"></span><span class="chev" aria-hidden="true">▾</span>
+  </button>
+</div>
+<div id="q-sheet" role="dialog" aria-label="Questions">
+  <div id="q-sheet-head"><b>Questions</b><button id="q-sheet-close" type="button">Done</button></div>
+  <nav id="nav"><div class="empty">Connecting…</div></nav>
+</div>
 <main id="main"></main>
 <section id="visual"><div id="visual-strip"></div><div id="visual-wait" hidden><span class="spin"></span>Drawing the first version…</div><iframe id="visual-frame" title="Visual" sandbox="allow-scripts"></iframe></section>
 <aside id="aside"></aside>
@@ -666,7 +778,7 @@ function renderStatus() {
 }
 function renderNav() {
   const nav = $("nav"); nav.innerHTML = "";
-  if (!S) return;
+  if (!S) { $("q-switch-label").textContent = ""; return; }
   if (S.note) { const n = document.createElement("div"); n.className = "note"; n.textContent = S.note; nav.appendChild(n); }
   const all = rounds();
   if (!all.length) { nav.insertAdjacentHTML("beforeend", `<div class="empty">Waiting for the first round…</div>`); return; }
@@ -686,11 +798,13 @@ function renderNav() {
         : pendingActions(q.id).some((a) => a.type !== "explore") ? `<span class="mark pending"><span class="spin"></span>sent</span>`
         : `<span class="mark ${esc(q.status)}">${q.status === "answered" ? CHECK + esc(keyLabel(q.answer) || "text") : esc(q.status)}</span>`;
       el.innerHTML = `<span class="id">${esc(q.id).toUpperCase()}</span><span class="t">${esc(q.title)}</span>${mark}${word}`;
-      el.onclick = () => { selected = q.id; render(); };
+      el.onclick = () => { selected = q.id; closeSheets(); render(); };
       nav.appendChild(el);
     }
   }
   const sel = nav.querySelector(".item.selected"); if (sel) sel.scrollIntoView({ block: "nearest" });
+  const curQ = byId(selected);
+  $("q-switch-label").textContent = curQ ? `${curQ.id.toUpperCase()} · ${curQ.title}` : "Questions";
 }
 function renderMain() {
   const main = $("main"); const q = byId(selected);
@@ -840,9 +954,30 @@ function renderSend() {
 $("send").onclick = send;
 $("intent").onclick = () => { if ($("intent").classList.contains("show")) { intentOpen = !intentOpen; render(); } };
 $("use-subagent").onchange = (e) => { local.subagent = e.target.checked; commit(); };
-$("visualize").onclick = () => { if (hasVisual()) { local.view = activeView() === "visualize" ? "questions" : "visualize"; commit(); } else visualize(); };
+$("visualize").onclick = () => { closeSheets(); if (hasVisual()) { local.view = activeView() === "visualize" ? "questions" : "visualize"; commit(); } else visualize(); };
 $("terms-toggle").onclick = () => { $("levels").classList.remove("show"); $("terms").classList.toggle("show"); };
 $("levels-toggle").onclick = () => { $("terms").classList.remove("show"); $("levels").classList.toggle("show"); };
+// ---- sheets: below the phone breakpoint the header folds into "More" and the question list into
+// a full list sheet. Above it the wrappers are display:contents and these handlers are inert. ----
+function closeSheets() {
+  $("more-sheet").classList.remove("show");
+  $("more-toggle").setAttribute("aria-expanded", "false");
+  $("q-sheet").classList.remove("show");
+  $("q-switch").setAttribute("aria-expanded", "false");
+}
+const toggleMore = (e) => {
+  e.stopPropagation();
+  const open = $("more-sheet").classList.toggle("show");
+  $("more-toggle").setAttribute("aria-expanded", String(open));
+};
+$("more-toggle").onclick = toggleMore;
+$("more-close").onclick = closeSheets;
+$("q-switch").onclick = (e) => {
+  e.stopPropagation();
+  $("q-sheet").classList.add("show");
+  $("q-switch").setAttribute("aria-expanded", "true");
+};
+$("q-sheet-close").onclick = closeSheets;
 // ---- theme: data-theme forces light/dark; "system" follows the OS via light-dark() ----
 const THEMES = ["system", "light", "dark"];
 let theme = document.documentElement.dataset.theme || "system";
@@ -861,8 +996,11 @@ applyTheme();
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#terms") && !e.target.closest("#terms-toggle")) $("terms").classList.remove("show");
   if (!e.target.closest("#levels") && !e.target.closest("#levels-toggle")) $("levels").classList.remove("show");
+  if (!e.target.closest("#more-sheet") && !e.target.closest("#more-toggle")) { $("more-sheet").classList.remove("show"); $("more-toggle").setAttribute("aria-expanded", "false"); }
+  if (!e.target.closest("#q-sheet") && !e.target.closest("#q-switch")) { $("q-sheet").classList.remove("show"); $("q-switch").setAttribute("aria-expanded", "false"); }
 });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeSheets(); return; }
   if (!((e.metaKey || e.ctrlKey) && e.key === "Enter")) return;
   // First press in a compose box stages the draft so a second press can send it.
   if (!locked()) {

@@ -54,6 +54,11 @@ controls; the clicks, toggles, and states the design has; plausible fake data fo
   fidelity is the goal: someone who uses the app should not be able to tell from the frame
   that it is a prototype. If the app loads a web font, use its nearest system fallback and
   say so in the header comment so the prototype stays usable offline.
+- **Phone width.** The grill page shows this pane in one column below 1200px wide, and most
+  interviews are answered on a phone. Draw and check every prototype at 390px CSS width
+  first, down to 320px: its layout, controls, type and long tokens (URLs, identifiers, code)
+  must fit that width without horizontal scrolling. A prototype that only works at desktop
+  width is wrong, even when the app it mirrors is a desktop page.
 - **A new UI** with nothing to match: the fidelity of a good wireframe. Neutral palette,
   clear hierarchy, no decoration the design did not decide.
 
