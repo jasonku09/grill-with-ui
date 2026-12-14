@@ -19,7 +19,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-save @playwright/test@1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: node test/page.e2e.mjs
+      - run: node test/mobile.e2e.mjs
       - run: node test/manual-visual.e2e.mjs
       - run: node test/listener.e2e.mjs

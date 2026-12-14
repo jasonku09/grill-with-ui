@@ -89,6 +89,13 @@ appears in the discussion panel when the agent is done. The agent answers
 threads, writes the tables, records your answers, and adds the next round of questions to
 the page.
 
+On a phone or a narrow window (below 1200px wide, or under 500px tall in landscape) the page
+switches to one column. The header keeps the topic, status, theme and **More**; More holds
+Levels, Terms, Visualize and Use subagent. A sticky switcher names the current question and
+opens the full question list. The action bar at the bottom keeps Send and Finish visible and
+steps out of the way while you type. Textareas use 16px type, secondary links get a 24px tap
+target, and long tokens, URLs and code wrap instead of widening the page.
+
 New questions say how much attention they deserve: an **importance level** (Skim, Check, Decide
 carefully, or Your call) with a one-line reason; **Levels** in the header explains them. The
 question list puts Decide carefully and Your call first within each round and labels only
@@ -111,7 +118,8 @@ redraws it; a note that contradicts an answered question reopens that question r
 silently changing your answer. Ordinary answers and question discussions do not regenerate
 the visual or delay the next round. When decisions change what it shows, it is marked
 **Out of date**; click **Regenerate** to include the latest decisions. Each requested redraw
-has a version number and a one-line change note. **Use subagent** is checked by default:
+has a version number and a one-line change note. On a phone the pane takes the dynamic
+viewport height and the version strip wraps above it. **Use subagent** is checked by default:
 the agent briefs a subagent so hundreds of lines of markup stay out of the interview's
 context. The draw runs in the background, so Send keeps working and the interview goes
 on while it is drawn; the header says
@@ -232,17 +240,23 @@ POST bodies over 1 MB on `/send` and `/theme` are refused with 413.
 ## Tests
 
 ```sh
-node --test test/server.test.mjs
+node --test test/*.test.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/page.e2e.mjs
+PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/mobile.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/manual-visual.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/subagent-toggle.e2e.mjs
 PLAYWRIGHT_PKG=/path/to/node_modules/@playwright/test/index.mjs node test/listener.e2e.mjs
 ```
 
-The page check needs Playwright with Chromium; point `PLAYWRIGHT_PKG` at an existing install
-or run it with `@playwright/test` installed next to the repo. It starts a real server on a
+The page check needs Playwright with Chromium; the mobile check also needs WebKit. Point
+`PLAYWRIGHT_PKG` at an existing install or run the checks with `@playwright/test` installed
+next to the repo. The page check starts a real server on a
 throwaway session and drives the page end to end (staging, reload, send, working state,
 server restart, finished state).
+The mobile check runs Chromium and WebKit at iPhone 13, iPhone SE, Pixel 5, 844×390
+landscape, iPad Mini and a 1200×499 short window. It asserts one column, the two-row header
+and its sheets, a 44px Send with Finish in one bar, 16px inputs, 24px link targets, long-token
+containment, and the wrapping visual strip, saving a screenshot per device and engine.
 The manual-visual check covers explicit regeneration and sandbox isolation both in the
 iframe and in a separate tab. The focused toggle check covers both drawing modes, the
 choice at Send time, and per-grill persistence. The listener check starts a `serve --detach`
